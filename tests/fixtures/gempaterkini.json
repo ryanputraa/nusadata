@@ -1,0 +1,10 @@
+{"Infogempa": {"gempa": [
+  {"Tanggal": "11 Des 2026", "Jam": "22:05:10 WIT", "DateTime": "2026-12-11T13:05:10+00:00",
+   "Coordinates": "-3.71,138.44", "Lintang": "3.71 LS", "Bujur": "138.44 BT",
+   "Magnitude": "5.6", "Kedalaman": "35 km",
+   "Wilayah": "112 km BaratDaya Kab. Mamberamo Raya", "Potensi": "Tidak berpotensi tsunami"},
+  {"Tanggal": "10 Des 2026", "Jam": "04:44:02 WITA", "DateTime": "2026-12-09T20:44:02+00:00",
+   "Coordinates": "-1.10,121.90", "Lintang": "1.10 LS", "Bujur": "121.90 BT",
+   "Magnitude": "5,1", "Kedalaman": "10 km",
+   "Wilayah": "45 km TimurLaut Kab. Tojo Una-Una", "Potensi": "Tidak berpotensi tsunami"}
+]}}

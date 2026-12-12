@@ -1,0 +1,12 @@
+{"Infogempa": {"gempa": [
+  {"Tanggal": "12 Des 2026", "Jam": "10:21:33 WIB", "DateTime": "2026-12-12T03:21:33+00:00",
+   "Coordinates": "-8.52,115.08", "Lintang": "8.52 LS", "Bujur": "115.08 BT",
+   "Magnitude": "4.8", "Kedalaman": "12 km",
+   "Wilayah": "Pusat gempa berada di darat 10 km BaratLaut Tabanan",
+   "Dirasakan": "III-IV Tabanan, III Denpasar, II Badung", "Potensi": ""},
+  {"Tanggal": "11 Des 2026", "Jam": "22:05:10 WIT", "DateTime": "2026-12-11T13:05:10+00:00",
+   "Coordinates": "-3.71,138.44", "Lintang": "3.71 LS", "Bujur": "138.44 BT",
+   "Magnitude": "5.6", "Kedalaman": "35 km",
+   "Wilayah": "112 km BaratDaya Kab. Mamberamo Raya", "Dirasakan": "III Sarmi, Jayapura"},
+  {"Tanggal": "-", "Jam": "-", "DateTime": "", "Coordinates": "", "Magnitude": "-"}
+]}}

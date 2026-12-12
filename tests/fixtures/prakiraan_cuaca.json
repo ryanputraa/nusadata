@@ -1,0 +1,20 @@
+{"lokasi": {"adm1": "31", "adm2": "31.71", "adm3": "31.71.03", "adm4": "31.71.03.1001",
+            "provinsi": "DKI Jakarta", "kotkab": "Kota Adm. Jakarta Pusat",
+            "kecamatan": "Kemayoran", "desa": "Gunung Sahari Selatan",
+            "lon": 106.8412, "lat": -6.1663, "timezone": "Asia/Jakarta"},
+ "data": [{"lokasi": {"adm4": "31.71.03.1001", "desa": "Gunung Sahari Selatan"},
+   "cuaca": [[
+     {"utc_datetime": "2026-12-12 06:00:00", "local_datetime": "2026-12-12 13:00:00",
+      "t": 32, "hu": 66, "tcc": 81, "tp": 0.2, "weather": 3, "weather_desc": "Berawan",
+      "weather_desc_en": "Mostly Cloudy", "wd_deg": 300, "wd": "NW", "wd_to": "SE",
+      "ws": 9.4, "vs_text": "> 10 km", "analysis_date": "2026-12-12T00:00:00"},
+     {"utc_datetime": "2026-12-12 09:00:00", "local_datetime": "2026-12-12 16:00:00",
+      "t": 29, "hu": 79, "tcc": 100, "tp": 4.1, "weather": 61, "weather_desc": "Hujan Ringan",
+      "weather_desc_en": "Light Rain", "wd_deg": 290, "wd": "W", "wd_to": "E",
+      "ws": 7.2, "vs_text": "> 10 km", "analysis_date": "2026-12-12T00:00:00"}
+   ], [
+     {"utc_datetime": "2026-12-13 00:00:00", "local_datetime": "2026-12-13 07:00:00",
+      "t": 26, "hu": 90, "tcc": 50, "tp": 0, "weather": 1, "weather_desc": "Cerah Berawan",
+      "weather_desc_en": "Partly Cloudy", "wd_deg": 200, "wd": "S", "wd_to": "N",
+      "ws": 3.1, "vs_text": "> 10 km", "analysis_date": "2026-12-12T00:00:00"}
+   ]]}]}
