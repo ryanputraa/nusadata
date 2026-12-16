@@ -7,7 +7,9 @@ import httpx
 from conftest import load
 
 from nusadata.export import to_csv_string, write_jsonl
+from nusadata.http import PoliteClient
 from nusadata.pipeline import run_source
+from nusadata.ratelimit import HostRateLimiter
 from nusadata.sources import get_source
 
 
@@ -73,3 +75,42 @@ def test_exports():
     buf = io.StringIO()
     assert write_jsonl(rows, buf) == 2
     assert json.loads(buf.getvalue().splitlines()[1]) == {"extra": 1, "id": "b"}
+
+
+def test_failed_run_does_not_keep_etags_for_unsaved_data(server, store):
+    """A 304 must only be trusted for responses whose records were actually stored."""
+    feed_down = {"value": True}
+
+    def latest(request: httpx.Request) -> httpx.Response:
+        if request.headers.get("If-None-Match") == '"q1"':
+            return httpx.Response(304)
+        return httpx.Response(200, text=load("autogempa.json"), headers={"ETag": '"q1"'})
+
+    def recent(request: httpx.Request) -> httpx.Response:
+        if feed_down["value"]:
+            return httpx.Response(404)
+        return httpx.Response(200, text=load("gempaterkini.json"))
+
+    server.route("/DataMKG/TEWS/autogempa.json", latest)
+    server.route("/DataMKG/TEWS/gempaterkini.json", recent)
+    client = PoliteClient(
+        rate_limiter=HostRateLimiter(0, sleep=lambda s: None),
+        validator_cache=store,
+        transport=httpx.MockTransport(server.handle),
+        sleep=lambda s: None,
+    )
+    source = get_source("bmkg-quakes", feeds=["latest", "recent_m5"])
+
+    assert run_source(source, store, client).status == "error"
+    assert store.count("bmkg-quakes") == 0
+
+    feed_down["value"] = False
+    summary = run_source(source, store, client)
+    assert summary.status == "ok"
+    assert store.count("bmkg-quakes") == 3  # the latest quake was not lost to a 304
+
+    # once stored, the ETag is kept and the next run is a cheap 304
+    again = run_source(source, store, client)
+    assert again.not_modified == 1
+    assert store.count("bmkg-quakes") == 3
+    client.close()
