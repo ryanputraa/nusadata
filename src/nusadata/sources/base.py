@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, ClassVar
 
 from ..http import PoliteClient
 
@@ -25,12 +25,12 @@ class Source(ABC):
     and may return a cursor so the next run only fetches what is new.
     """
 
-    name: str = ""
-    title: str = ""
-    homepage: str = ""
-    attribution: str = ""
+    name: ClassVar[str] = ""
+    title: ClassVar[str] = ""
+    homepage: ClassVar[str] = ""
+    attribution: ClassVar[str] = ""
     #: Minimum seconds between requests per host this source talks to.
-    host_intervals: dict[str, float] = {}
+    host_intervals: ClassVar[dict[str, float]] = {}
 
     def __init__(self, **options: Any) -> None:
         self.options = options

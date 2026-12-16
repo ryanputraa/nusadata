@@ -131,5 +131,5 @@ def test_user_agent_identifies_the_tool(server, client):
 
 def test_disallowed_message_explains_reason(server, client):
     server.robots = "User-agent: *\nDisallow: /\n"
-    with pytest.raises(DisallowedByRobots, match="robots.txt disallows"):
+    with pytest.raises(DisallowedByRobots, match=r"robots\.txt disallows"):
         client.get("https://example.go.id/x.json")

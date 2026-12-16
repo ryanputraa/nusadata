@@ -7,7 +7,7 @@ import json
 import sqlite3
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -51,7 +51,7 @@ CREATE TABLE IF NOT EXISTS http_validators (
 
 
 def utcnow() -> str:
-    return datetime.now(timezone.utc).replace(microsecond=0).isoformat()
+    return datetime.now(UTC).replace(microsecond=0).isoformat()
 
 
 def content_hash(payload: dict[str, Any]) -> str:
@@ -179,7 +179,8 @@ class Store:
                 "INSERT INTO runs (source, started_at, status) VALUES (?,?,'running')",
                 (source, utcnow()),
             )
-        return int(cur.lastrowid)
+        assert cur.lastrowid is not None
+        return cur.lastrowid
 
     def finish_run(
         self, run_id: int, result: UpsertResult, status: str = "ok", error: str | None = None

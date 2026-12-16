@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import argparse
+import contextlib
 import logging
 import random
 import re
 import sys
 import time
-from typing import Any
+from collections.abc import Iterator
+from typing import Any, TextIO
 
 from . import __version__
 from .export import write_csv, write_jsonl
@@ -86,16 +88,21 @@ def cmd_watch(args: argparse.Namespace) -> int:
     return 0
 
 
+@contextlib.contextmanager
+def _output(path: str | None) -> Iterator[TextIO]:
+    if not path:
+        yield sys.stdout
+        return
+    with open(path, "w", encoding="utf-8", newline="") as handle:
+        yield handle
+
+
 def cmd_export(args: argparse.Namespace) -> int:
     with Store(args.db) as store:
         records = store.iter_records(args.source, since=args.since, limit=args.limit)
-        out = open(args.output, "w", encoding="utf-8", newline="") if args.output else sys.stdout
-        try:
+        with _output(args.output) as out:
             writer = write_csv if args.format == "csv" else write_jsonl
             count = writer(records, out)
-        finally:
-            if args.output:
-                out.close()
     print(f"exported {count} record(s)", file=sys.stderr)
     return 0
 

@@ -47,7 +47,7 @@ def test_quakes_unknown_feed(server, client):
 
 
 @pytest.mark.parametrize(
-    "text,expected",
+    ("text", "expected"),
     [
         ("Gempa tidak berpotensi tsunami", False),
         ("Berpotensi tsunami", True),

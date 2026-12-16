@@ -7,8 +7,8 @@ in any application that shows the data.
 from __future__ import annotations
 
 import re
-from datetime import datetime, timezone
-from typing import Any
+from datetime import UTC, datetime
+from typing import Any, ClassVar
 
 from ..http import PoliteClient
 from .base import CollectResult, Source
@@ -84,8 +84,8 @@ def parse_event_time(item: dict[str, Any]) -> str | None:
     except ValueError:
         return None
     if dt.tzinfo is None:
-        dt = dt.replace(tzinfo=timezone.utc)
-    return dt.astimezone(timezone.utc).isoformat()
+        dt = dt.replace(tzinfo=UTC)
+    return dt.astimezone(UTC).isoformat()
 
 
 def normalize(item: dict[str, Any]) -> dict[str, Any] | None:
@@ -128,7 +128,7 @@ class BmkgQuakes(Source):
     title = "BMKG earthquakes (latest, recent M5+, felt)"
     homepage = "https://data.bmkg.go.id/gempabumi"
     attribution = "Sumber data: BMKG (Badan Meteorologi, Klimatologi, dan Geofisika)"
-    host_intervals = {"data.bmkg.go.id": 1.0}
+    host_intervals: ClassVar[dict[str, float]] = {"data.bmkg.go.id": 1.0}
 
     def collect(self, client: PoliteClient, cursor: str | None = None) -> CollectResult:
         feeds = self.options.get("feeds") or list(FEEDS)

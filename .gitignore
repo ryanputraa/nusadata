@@ -7,3 +7,7 @@ __pycache__/
 out/
 build/
 dist/
+.coverage
+coverage.xml
+htmlcov/
+.mypy_cache/

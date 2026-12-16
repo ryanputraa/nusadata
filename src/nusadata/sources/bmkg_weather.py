@@ -7,8 +7,8 @@ BMKG documents a limit of 60 requests per minute per IP and asks to be credited.
 from __future__ import annotations
 
 import re
-from datetime import datetime, timezone
-from typing import Any
+from datetime import UTC, datetime
+from typing import Any, ClassVar
 
 from ..http import PoliteClient
 from .base import CollectResult, Source
@@ -26,8 +26,8 @@ def to_utc_iso(value: str | None) -> str | None:
     except ValueError:
         return None
     if dt.tzinfo is None:
-        dt = dt.replace(tzinfo=timezone.utc)
-    return dt.astimezone(timezone.utc).isoformat()
+        dt = dt.replace(tzinfo=UTC)
+    return dt.astimezone(UTC).isoformat()
 
 
 def _num(value: Any) -> float | None:
@@ -76,7 +76,8 @@ class BmkgWeather(Source):
     title = "BMKG 3-day village forecast"
     homepage = "https://data.bmkg.go.id/prakiraan-cuaca/"
     attribution = "Sumber data: BMKG (Badan Meteorologi, Klimatologi, dan Geofisika)"
-    host_intervals = {"api.bmkg.go.id": 1.1}  # stays under 60 requests/minute
+    # 1.1 s between requests keeps us under BMKG's 60 requests per minute.
+    host_intervals: ClassVar[dict[str, float]] = {"api.bmkg.go.id": 1.1}
 
     def collect(self, client: PoliteClient, cursor: str | None = None) -> CollectResult:
         codes = self.options.get("adm4") or []

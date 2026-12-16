@@ -33,6 +33,7 @@ class RobotsPolicy:
         if origin in self._parsers:
             return self._parsers[origin]
         robots_url = f"{origin}/robots.txt"
+        parser: urllib.robotparser.RobotFileParser | None
         parser = urllib.robotparser.RobotFileParser(robots_url)
         try:
             status, body = self._fetch_text(robots_url)

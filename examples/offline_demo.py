@@ -40,24 +40,27 @@ def handler(request: httpx.Request) -> httpx.Response:
 
 
 def main() -> int:
-    with tempfile.TemporaryDirectory() as tmp:
-        with Store(Path(tmp) / "demo.db") as store, PoliteClient(
+    with (
+        tempfile.TemporaryDirectory() as tmp,
+        Store(Path(tmp) / "demo.db") as store,
+        PoliteClient(
             rate_limiter=HostRateLimiter(0),
             validator_cache=store,
             transport=httpx.MockTransport(handler),
-        ) as client:
-            for source in (
-                get_source("bmkg-quakes"),
-                get_source("bmkg-weather", adm4=["31.71.03.1001"]),
-            ):
-                print(run_source(source, store, client).line())
-            print("\nSecond run (nothing new):")
-            print(run_source(get_source("bmkg-quakes"), store, client).line())
+        ) as client,
+    ):
+        for source in (
+            get_source("bmkg-quakes"),
+            get_source("bmkg-weather", adm4=["31.71.03.1001"]),
+        ):
+            print(run_source(source, store, client).line())
+        print("\nSecond run (nothing new):")
+        print(run_source(get_source("bmkg-quakes"), store, client).line())
 
-            print("\nQuakes as CSV:")
-            rows = store.iter_records("bmkg-quakes")
-            columns = ["occurred_at", "magnitude", "depth_km", "latitude", "longitude", "region"]
-            sys.stdout.write(to_csv_string({k: r[k] for k in columns} for r in rows))
+        print("\nQuakes as CSV:")
+        rows = store.iter_records("bmkg-quakes")
+        columns = ["occurred_at", "magnitude", "depth_km", "latitude", "longitude", "region"]
+        sys.stdout.write(to_csv_string({k: r[k] for k in columns} for r in rows))
     return 0
 
 
