@@ -230,6 +230,44 @@ def cmd_npwp(args: argparse.Namespace) -> int:
     return 0 if result["valid_format"] else 1
 
 
+def add_server_arguments(parser: argparse.ArgumentParser) -> None:
+    """Options shared by ``nusadata mcp`` and ``nusadata-mcp``."""
+    parser.add_argument(
+        "--transport",
+        choices=["stdio", "streamable-http"],
+        default="stdio",
+        help="stdio (default) for clients that start the server; streamable-http to serve "
+        "over HTTP",
+    )
+    parser.add_argument("--host", default="127.0.0.1", help="HTTP bind address")
+    parser.add_argument("--port", type=int, default=8000, help="HTTP port (default 8000)")
+    parser.add_argument(
+        "--ckan-portal",
+        action="append",
+        default=[],
+        metavar="NAME=URL",
+        help="add a CKAN portal clients may search, e.g. jabar=https://opendata.jabarprov.go.id "
+        "(repeatable; also $NUSADATA_CKAN_PORTALS)",
+    )
+    parser.add_argument(
+        "--user-agent", default=DEFAULT_USER_AGENT, help="identify yourself to publishers"
+    )
+
+
+def cmd_mcp(args: argparse.Namespace) -> int:
+    try:
+        from . import mcp_server
+    except ImportError as exc:
+        if (exc.name or "").partition(".")[0] not in {"mcp", "mcp_types", "pydantic"}:
+            raise
+        print(
+            'error: the MCP server needs the optional dependencies: pip install "nusadata[mcp]"',
+            file=sys.stderr,
+        )
+        return 1
+    return mcp_server.serve(args)
+
+
 def _common(parser: argparse.ArgumentParser, *, top_level: bool) -> None:
     """--db and -v, accepted both before and after the subcommand.
 
@@ -338,6 +376,14 @@ def build_parser() -> argparse.ArgumentParser:
     npwp = add("npwp", "check an NPWP, NIK-as-NPWP or NITKU (format only)", cmd_npwp)
     npwp.add_argument("number")
     npwp.add_argument("--json", action="store_true", help="print the result as JSON")
+
+    server = add(
+        "mcp",
+        'run the MCP server (needs: pip install "nusadata[mcp]"); --db feeds its '
+        "collected_records tool",
+        cmd_mcp,
+    )
+    add_server_arguments(server)
     return parser
 
 
