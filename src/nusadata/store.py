@@ -1,4 +1,9 @@
-"""SQLite storage: normalized records, run history, crawl state and HTTP validators."""
+"""SQLite storage: normalized records, run history, crawl state and HTTP validators.
+
+The schema version lives in ``PRAGMA user_version``. Opening a database applies any
+missing migrations in order; a database written by a newer nusadata is refused rather
+than read with assumptions that may no longer hold.
+"""
 
 from __future__ import annotations
 
@@ -11,7 +16,9 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-SCHEMA = """
+# Version 1: the original layout. Databases created before versioning existed have
+# user_version 0 and these tables; IF NOT EXISTS lets them pass through unchanged.
+SCHEMA_V1 = """
 CREATE TABLE IF NOT EXISTS records (
     source       TEXT NOT NULL,
     record_id    TEXT NOT NULL,
@@ -48,6 +55,38 @@ CREATE TABLE IF NOT EXISTS http_validators (
     last_modified TEXT
 );
 """
+
+MIGRATIONS: dict[int, str] = {
+    1: SCHEMA_V1,
+    # Version 2: runs also record how many requests they made and how many were 304s.
+    2: """
+ALTER TABLE runs ADD COLUMN requests INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE runs ADD COLUMN not_modified INTEGER NOT NULL DEFAULT 0;
+CREATE INDEX IF NOT EXISTS idx_runs_source ON runs (source, id);
+""",
+}
+SCHEMA_VERSION = max(MIGRATIONS)
+
+
+class StoreError(RuntimeError):
+    """The database can't be used: not SQLite, missing, or from a newer nusadata."""
+
+
+def time_bound(value: str) -> str:
+    """Normalize a user-supplied time for comparison with ``occurred_at``.
+
+    Accepts a date (``2026-01-01``, midnight UTC) or an ISO 8601 date-time with or without
+    an offset (no offset means UTC). Returns UTC ISO 8601, the form records are stored in.
+    """
+    try:
+        parsed = datetime.fromisoformat(value.strip())
+    except ValueError:
+        raise ValueError(
+            f"invalid time {value!r}; use a date like 2026-01-01 or 2026-01-01T07:00:00+07:00"
+        ) from None
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=UTC)
+    return parsed.astimezone(UTC).isoformat()
 
 
 def utcnow() -> str:
@@ -87,14 +126,57 @@ class UpsertResult:
 
 
 class Store:
-    def __init__(self, path: str | Path = "nusadata.db") -> None:
+    """A nusadata SQLite database.
+
+    ``readonly=True`` opens an existing file without creating, migrating or writing to it
+    (the MCP server uses this to read what ``nusadata collect`` gathered).
+    """
+
+    def __init__(self, path: str | Path = "nusadata.db", readonly: bool = False) -> None:
         self.path = str(path)
-        if self.path != ":memory:":
-            Path(self.path).parent.mkdir(parents=True, exist_ok=True)
-        self.conn = sqlite3.connect(self.path)
-        self.conn.row_factory = sqlite3.Row
+        self.readonly = readonly
+        try:
+            if readonly:
+                if self.path == ":memory:" or not Path(self.path).is_file():
+                    raise StoreError(f"no nusadata database at {self.path}")
+                uri = Path(self.path).resolve().as_uri() + "?mode=ro"
+                self.conn = sqlite3.connect(uri, uri=True)
+            else:
+                if self.path != ":memory:":
+                    Path(self.path).parent.mkdir(parents=True, exist_ok=True)
+                self.conn = sqlite3.connect(self.path)
+            self.conn.row_factory = sqlite3.Row
+            self.conn.execute("PRAGMA busy_timeout = 5000")
+            self._migrate()
+        except sqlite3.DatabaseError as exc:
+            raise StoreError(f"{self.path} is not a usable SQLite database: {exc}") from exc
+
+    @property
+    def schema_version(self) -> int:
+        return int(self.conn.execute("PRAGMA user_version").fetchone()[0])
+
+    def _migrate(self) -> None:
+        version = self.schema_version
+        if version > SCHEMA_VERSION:
+            self.conn.close()
+            raise StoreError(
+                f"{self.path} uses schema version {version}, newer than this nusadata "
+                f"understands ({SCHEMA_VERSION}); upgrade nusadata"
+            )
+        if self.readonly:
+            has_records = self.conn.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='records'"
+            ).fetchone()
+            if not has_records:
+                self.conn.close()
+                raise StoreError(f"{self.path} is not a nusadata database")
+            return
         self.conn.execute("PRAGMA journal_mode=WAL")
-        self.conn.executescript(SCHEMA)
+        for target in range(version + 1, SCHEMA_VERSION + 1):
+            # executescript commits first; each step and its version bump then commit together
+            self.conn.executescript(
+                f"BEGIN;\n{MIGRATIONS[target]}\nPRAGMA user_version = {target};\nCOMMIT;"
+            )
 
     def close(self) -> None:
         self.conn.close()
@@ -151,15 +233,27 @@ class Store:
         return result
 
     def iter_records(
-        self, source: str, since: str | None = None, limit: int | None = None
+        self,
+        source: str,
+        since: str | None = None,
+        limit: int | None = None,
+        until: str | None = None,
     ) -> Iterator[dict[str, Any]]:
+        """Stored records of one source, newest ``occurred_at`` first.
+
+        ``since`` (inclusive) and ``until`` (exclusive) take a date or ISO 8601 time; see
+        :func:`time_bound`. Records without ``occurred_at`` are left out when either is set.
+        """
         sql = "SELECT payload FROM records WHERE source=?"
         args: list[Any] = [source]
         if since:
             sql += " AND occurred_at >= ?"
-            args.append(since)
+            args.append(time_bound(since))
+        if until:
+            sql += " AND occurred_at < ?"
+            args.append(time_bound(until))
         sql += " ORDER BY occurred_at DESC, record_id"
-        if limit:
+        if limit is not None:
             sql += " LIMIT ?"
             args.append(limit)
         for row in self.conn.execute(sql, args):
@@ -204,12 +298,18 @@ class Store:
         return cur.lastrowid
 
     def finish_run(
-        self, run_id: int, result: UpsertResult, status: str = "ok", error: str | None = None
+        self,
+        run_id: int,
+        result: UpsertResult,
+        status: str = "ok",
+        error: str | None = None,
+        requests: int = 0,
+        not_modified: int = 0,
     ) -> None:
         with self.conn:
             self.conn.execute(
                 "UPDATE runs SET finished_at=?, status=?, inserted=?, updated=?, unchanged=?, "
-                "error=? WHERE id=?",
+                "error=?, requests=?, not_modified=? WHERE id=?",
                 (
                     utcnow(),
                     status,
@@ -217,6 +317,8 @@ class Store:
                     result.updated,
                     result.unchanged,
                     error,
+                    requests,
+                    not_modified,
                     run_id,
                 ),
             )

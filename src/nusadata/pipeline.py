@@ -85,7 +85,12 @@ def run_source(source: Source, store: Store, client: PoliteClient) -> RunSummary
         return RunSummary(source.name, "error", UpsertResult(), error=str(exc))
     finally:
         client.validator_cache = backing
-    store.finish_run(run_id, upserted)
+    store.finish_run(
+        run_id,
+        upserted,
+        requests=collected.pages,
+        not_modified=collected.skipped_not_modified,
+    )
     return RunSummary(
         source.name,
         "ok",
