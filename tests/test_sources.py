@@ -386,6 +386,10 @@ def test_ckan_search_and_show(server, client):
     params = server.requests[-1].url.params
     assert (params["q"], params["rows"]) == ("penduduk", "5")
 
+    # A portal that ignores rows still gives back no more than were asked for.
+    total, datasets = source.search(client, "penduduk", rows=1)
+    assert (total, len(datasets)) == (2, 1)
+
     server.json("/api/3/action/package_show", {"success": True, "result": ckan_package(7, "x")})
     shown = source.show(client, "dataset-7")
     assert shown["dataset_id"] == "pkg-7"

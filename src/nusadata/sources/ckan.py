@@ -225,7 +225,7 @@ class CkanCatalog(Source):
     ) -> tuple[int, list[DatasetRecord]]:
         """Full-text search: ``(total matches, first rows datasets)``, by relevance."""
         result = _dict(self._action(client, "package_search", {"q": query, "rows": rows}))
-        records = self._records(result.get("results"))
+        records = self._records(result.get("results"))[:rows]  # some portals ignore rows
         total = _count(result.get("count"))
         return (len(records) if total is None else total), records
 

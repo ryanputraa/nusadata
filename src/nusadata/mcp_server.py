@@ -210,6 +210,7 @@ def build_server(
     now: Callable[[], datetime] | None = None,
     portals: dict[str, str] | None = None,
     db: str | Path | None = None,
+    log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = "WARNING",
 ) -> MCPServer:
     """Build the server. ``db`` adds a ``collected_records`` tool over that SQLite file."""
     http: HttpClient = client if client is not None else default_client()
@@ -221,6 +222,7 @@ def build_server(
         instructions=INSTRUCTIONS,
         version=__version__,
         website_url="https://github.com/ryanputraa/nusadata",
+        log_level=log_level,
     )
 
     # Earthquakes -------------------------------------------------------------------
@@ -474,6 +476,7 @@ def serve(args: argparse.Namespace) -> int:
         default_client(args.user_agent),
         portals=configured_portals(args.ckan_portal),
         db=args.db,
+        log_level="DEBUG" if args.verbose else "WARNING",
     )
     if args.transport == "stdio":
         server.run("stdio")
