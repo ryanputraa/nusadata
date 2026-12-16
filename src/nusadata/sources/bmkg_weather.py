@@ -161,14 +161,21 @@ class BmkgWeather(Source):
     # 1.1 s between requests keeps us under BMKG's 60 requests per minute.
     host_intervals: ClassVar[dict[str, float]] = {"api.bmkg.go.id": 1.1}
 
-    def collect(self, client: HttpClient, cursor: str | None = None) -> CollectResult:
-        codes = self.options.get("adm4") or []
-        if not codes:
+    accepts = frozenset({"adm4"})
+
+    def __init__(self, **options: Any) -> None:
+        super().__init__(**options)
+        codes = options.get("adm4") or []
+        self.codes: list[str] = [codes] if isinstance(codes, str) else [str(c) for c in codes]
+        if not self.codes:
             raise ValueError("bmkg-weather needs at least one --adm4 code, e.g. 31.71.03.1001")
-        result = CollectResult()
-        for code in codes:
+        for code in self.codes:
             if not ADM4.match(code):
                 raise ValueError(f"invalid adm4 code {code!r}; expected NN.NN.NN.NNNN")
+
+    def collect(self, client: HttpClient, cursor: str | None = None) -> CollectResult:
+        result = CollectResult()
+        for code in self.codes:
             resp = client.get(URL, params={"adm4": code})
             result.pages += 1
             if resp.not_modified:

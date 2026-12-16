@@ -203,14 +203,19 @@ class BmkgQuakes(Source):
     # it was felt, only the latest feed has a shakemap) and events age out of each feed,
     # so a blank field never erases what an earlier run stored.
     merge_updates = True
+    accepts = frozenset({"feeds"})
 
-    def collect(self, client: HttpClient, cursor: str | None = None) -> CollectResult:
-        feeds = self.options.get("feeds") or list(FEEDS)
-        merged: dict[str, QuakeRecord] = {}
-        result = CollectResult()
-        for feed in feeds:
+    def __init__(self, **options: Any) -> None:
+        super().__init__(**options)
+        self.feeds: list[str] = list(options.get("feeds") or FEEDS)
+        for feed in self.feeds:
             if feed not in FEEDS:
                 raise ValueError(f"unknown BMKG feed {feed!r}; choose from {', '.join(FEEDS)}")
+
+    def collect(self, client: HttpClient, cursor: str | None = None) -> CollectResult:
+        merged: dict[str, QuakeRecord] = {}
+        result = CollectResult()
+        for feed in self.feeds:
             resp = client.get(feed_url(feed))
             result.pages += 1
             if resp.not_modified:

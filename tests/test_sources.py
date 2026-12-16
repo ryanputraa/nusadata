@@ -7,6 +7,7 @@ from conftest import load
 from nusadata.http import FetchError
 from nusadata.sources import get_source
 from nusadata.sources.bmkg_quakes import (
+    FEEDS,
     feed_items,
     normalize,
     parse_coordinates,
@@ -50,9 +51,20 @@ def test_quakes_single_feed(server, client):
     assert server.hits("/DataMKG/TEWS/autogempa.json") == 0
 
 
-def test_quakes_unknown_feed(server, client):
-    with pytest.raises(ValueError):
-        get_source("bmkg-quakes", feeds=["nope"]).collect(client)
+def test_quakes_unknown_feed():
+    with pytest.raises(ValueError, match="unknown BMKG feed"):
+        get_source("bmkg-quakes", feeds=["nope"])
+
+
+def test_options_a_source_does_not_use_are_rejected():
+    with pytest.raises(ValueError, match="bmkg-quakes does not use --portal"):
+        get_source("bmkg-quakes", portal="aceh")
+    with pytest.raises(ValueError, match="does not use --feed"):
+        get_source("ckan", feeds=["latest"])
+    with pytest.raises(ValueError, match="unknown source"):
+        get_source("bmkg-tides")
+    # None and empty values are ignored, as the CLI passes every option it has
+    assert get_source("bmkg-quakes", portal=None, adm4=[]).feeds == list(FEEDS)
 
 
 @pytest.mark.parametrize(
@@ -85,11 +97,12 @@ def test_weather_flattens_slots(server, client):
     assert server.requests[-1].url.params["adm4"] == "31.71.03.1001"
 
 
-def test_weather_requires_valid_code(client):
-    with pytest.raises(ValueError):
-        get_source("bmkg-weather").collect(client)
-    with pytest.raises(ValueError):
-        get_source("bmkg-weather", adm4=["3171031001"]).collect(client)
+def test_weather_requires_valid_code():
+    with pytest.raises(ValueError, match="at least one"):
+        get_source("bmkg-weather")
+    with pytest.raises(ValueError, match="invalid adm4"):
+        get_source("bmkg-weather", adm4=["3171031001"])
+    assert get_source("bmkg-weather", adm4="31.71.03.1001").codes == ["31.71.03.1001"]
 
 
 def ckan_package(i: int, modified: str) -> dict:

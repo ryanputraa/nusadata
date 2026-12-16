@@ -34,8 +34,11 @@ class Source(ABC):
     host_intervals: ClassVar[dict[str, float]] = {}
     #: When True, a blank field in a new record keeps the stored value (see Store.upsert).
     merge_updates: ClassVar[bool] = False
+    #: Option names the constructor understands (see ``get_source``).
+    accepts: ClassVar[frozenset[str]] = frozenset()
 
     def __init__(self, **options: Any) -> None:
+        """Options are validated here, so a bad setting fails before any request is made."""
         self.options = options
 
     @abstractmethod

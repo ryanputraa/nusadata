@@ -175,6 +175,7 @@ class CkanCatalog(Source):
     title = "Dataset catalogue of a CKAN open-data portal"
     homepage = "https://docs.ckan.org/en/latest/api/"
     attribution = "Metadata from the portal's CKAN API; check each dataset's own licence."
+    accepts = frozenset({"portal", "base_url", "query", "rows", "max_pages"})
 
     def __init__(self, **options: Any) -> None:
         super().__init__(**options)
