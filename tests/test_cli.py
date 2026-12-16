@@ -219,3 +219,34 @@ def test_collect_failure_exits_1(tmp_path, monkeypatch, capsys, server):
     assert main(["--db", db, "collect", "bmkg-quakes", "--feed", "latest"]) == 1
     assert "robots.txt disallows" in capsys.readouterr().out
     assert main(["--db", db, "watch", "bmkg-quakes", "--times", "1"]) == 1
+
+
+def test_terbilang_command(capsys):
+    assert main(["terbilang", "1250000.50", "--rupiah"]) == 0
+    assert capsys.readouterr().out == "satu juta dua ratus lima puluh ribu rupiah lima puluh sen\n"
+    assert main(["terbilang", "-3.05"]) == 0
+    assert capsys.readouterr().out == "minus tiga koma nol lima\n"
+    assert main(["terbilang", "lots"]) == 2
+    assert "not a number" in capsys.readouterr().err
+
+
+def test_ppn_command(capsys):
+    assert main(["ppn", "7500000"]) == 0
+    out = capsys.readouterr().out
+    assert "Rp 825.000" in out
+    assert "delapan juta tiga ratus dua puluh lima ribu rupiah" in out
+    assert main(["ppn", "107", "--mode", "ppn_full", "--includes-tax"]) == 0
+    assert "closest total is Rp 106" in capsys.readouterr().out
+    assert main(["ppn", "1110000", "--includes-tax", "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)["price"] == "1000000"
+
+
+def test_npwp_command(capsys):
+    assert main(["npwp", "01.234.567.8-901.000"]) == 0
+    out = capsys.readouterr().out
+    assert "valid format (npwp15)" in out
+    assert "0012345678901000" in out
+    assert main(["npwp", "1234567890123456"]) == 1
+    assert "invalid format" in capsys.readouterr().out
+    assert main(["npwp", "0012345678901000", "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)["kind"] == "npwp16"

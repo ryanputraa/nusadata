@@ -1,9 +1,14 @@
-"""Command-line interface: ``nusadata collect|watch|export|status|sources``."""
+"""Command-line interface.
+
+Collectors: ``sources``, ``collect``, ``watch``, ``export``, ``status``.
+Offline helpers: ``terbilang``, ``ppn``, ``npwp``. MCP server: ``mcp``.
+"""
 
 from __future__ import annotations
 
 import argparse
 import contextlib
+import json
 import logging
 import os
 import random
@@ -13,7 +18,7 @@ import time
 from collections.abc import Callable, Iterator
 from typing import Any, TextIO
 
-from . import __version__
+from . import __version__, rupiah, tax
 from .export import FORMATS, WRITERS
 from .http import DEFAULT_USER_AGENT, PoliteClient
 from .pipeline import run_source
@@ -182,6 +187,49 @@ def cmd_status(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_terbilang(args: argparse.Namespace) -> int:
+    words = rupiah.terbilang_rupiah(args.number) if args.rupiah else rupiah.terbilang(args.number)
+    print(words)
+    return 0
+
+
+def cmd_ppn(args: argparse.Namespace) -> int:
+    result = tax.calculate_ppn(args.amount, args.mode, includes_tax=args.includes_tax)
+    if args.json:
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+        return 0
+    print(f"{'price':9} {rupiah.format_rupiah(result['price'])}")
+    print(f"{'tax base':9} {rupiah.format_rupiah(result['tax_base'])}")
+    print(f"{'PPN':9} {rupiah.format_rupiah(result['ppn'])}")
+    print(f"{'total':9} {result['total_formatted']}")
+    print(f"{'':9} {result['total_in_words']}")
+    print(f"\n{result['tax_base_rule']}")
+    if result["note"]:
+        print(f"note: {result['note']}")
+    return 0
+
+
+def cmd_npwp(args: argparse.Namespace) -> int:
+    result = tax.check_npwp(args.number)
+    if args.json:
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+    else:
+        print(
+            ("valid format" if result["valid_format"] else "invalid format")
+            + (f" ({result['kind']})" if result["kind"] else "")
+        )
+        fields = {
+            "npwp16": result["npwp16"],
+            "npwp15_formatted": result["npwp15_formatted"],
+            "branch_code": result["branch_code"],
+        }
+        for key, field in fields.items():
+            if field:
+                print(f"{key:17} {field}")
+        print(result["explanation"])
+    return 0 if result["valid_format"] else 1
+
+
 def _common(parser: argparse.ArgumentParser, *, top_level: bool) -> None:
     """--db and -v, accepted both before and after the subcommand.
 
@@ -270,6 +318,26 @@ def build_parser() -> argparse.ArgumentParser:
 
     status = add("status", "record counts and recent runs", cmd_status)
     status.add_argument("--runs", type=_int_at_least(1), default=10)
+
+    words = add("terbilang", "write a number in Indonesian words", cmd_terbilang)
+    words.add_argument("number", help="e.g. 1250000 or 3.14")
+    words.add_argument("--rupiah", action="store_true", help="as a rupiah amount, with sen")
+
+    ppn = add("ppn", "PPN (VAT) on a price under the rules in force since 2025", cmd_ppn)
+    ppn.add_argument("amount", help="amount in rupiah, e.g. 1000000")
+    ppn.add_argument(
+        "--mode",
+        choices=["ppn", "ppn_full", "none"],
+        default="ppn",
+        help="ppn: 12%% of 11/12 of the price (most goods); ppn_full: 12%% of the full "
+        "price (PPnBM goods); none",
+    )
+    ppn.add_argument("--includes-tax", action="store_true", help="the amount already includes PPN")
+    ppn.add_argument("--json", action="store_true", help="print the result as JSON")
+
+    npwp = add("npwp", "check an NPWP, NIK-as-NPWP or NITKU (format only)", cmd_npwp)
+    npwp.add_argument("number")
+    npwp.add_argument("--json", action="store_true", help="print the result as JSON")
     return parser
 
 
