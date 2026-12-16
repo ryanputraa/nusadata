@@ -12,6 +12,7 @@ from nusadata.sources.bmkg_quakes import (
     parse_felt,
     parse_tsunami,
 )
+from nusadata.sources.bmkg_weather import parse_forecast, slot_times
 
 
 def serve_bmkg(server):
@@ -245,3 +246,42 @@ def test_negative_zero_coordinates_give_a_stable_id():
     record = normalize({**BARE_ITEM, "Lintang": None, "Coordinates": "-0.001,123.1"})
     assert record is not None
     assert record["id"].endswith("_0.00_123.10")
+
+
+def test_weather_local_time_has_an_offset(server, client):
+    server.json("/publik/prakiraan-cuaca", load("prakiraan_cuaca.json"))
+    first = get_source("bmkg-weather", adm4=["31.71.03.1001"]).collect(client).records[0]
+    assert first["local_datetime"] == "2026-12-12T13:00:00+07:00"
+    assert first["local_zone"] == "WIB"
+    assert first["weather_code"] == 3
+
+
+def test_weather_slot_times():
+    # local and UTC both given: the zone follows from the gap between them
+    utc, zone = slot_times(
+        {"utc_datetime": "2026-12-12 06:00:00", "local_datetime": "2026-12-12 15:00:00"}, None
+    )
+    assert (utc.isoformat(), zone) == ("2026-12-12T06:00:00+00:00", "WIT")
+    # only a local time: converted with the location's IANA zone
+    utc, zone = slot_times({"local_datetime": "2026-12-12 14:00:00"}, "Asia/Makassar")
+    assert (utc.isoformat(), zone) == ("2026-12-12T06:00:00+00:00", "WITA")
+    # only UTC and an unknown zone: no local time, but the slot is kept
+    utc, zone = slot_times({"utc_datetime": "2026-12-12T06:00:00Z"}, "Asia/Tokyo")
+    assert (utc.isoformat(), zone) == ("2026-12-12T06:00:00+00:00", None)
+    assert slot_times({"local_datetime": "2026-12-12 14:00:00"}, None) == (None, None)
+    assert slot_times({"utc_datetime": "tomorrow"}, "Asia/Jakarta") == (None, "WIB")
+
+
+def test_weather_ignores_malformed_parts():
+    assert parse_forecast([]) == []
+    payload = {
+        "lokasi": {"adm4": "31.71.03.1001", "timezone": "Asia/Jakarta", "lat": "x"},
+        "data": [
+            "junk",
+            {"cuaca": [["junk", {"utc_datetime": "2026-12-12 06:00:00", "t": True}], None]},
+        ],
+    }
+    [record] = parse_forecast(payload)
+    assert record["latitude"] is None
+    assert record["temperature_c"] is None
+    assert record["local_datetime"] == "2026-12-12T13:00:00+07:00"
