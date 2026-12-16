@@ -50,8 +50,20 @@ def test_newer_schema_is_refused(tmp_path):
 def test_not_a_database(tmp_path):
     path = tmp_path / "notes.txt"
     path.write_text("this is not sqlite, just some text that is long enough " * 20)
-    with pytest.raises(StoreError, match="not a usable SQLite database"):
-        Store(path)
+    opened: list[sqlite3.Connection] = []
+    connect = sqlite3.connect
+
+    def spy(*args, **kwargs):
+        opened.append(connect(*args, **kwargs))
+        return opened[-1]
+
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(sqlite3, "connect", spy)
+        with pytest.raises(StoreError, match="not a usable SQLite database"):
+            Store(path)
+    # The connection is closed, not left for the garbage collector.
+    with pytest.raises(sqlite3.ProgrammingError, match="closed"):
+        opened[0].execute("SELECT 1")
 
 
 def test_readonly(tmp_path):

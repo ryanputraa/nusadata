@@ -149,6 +149,8 @@ class Store:
             self.conn.execute("PRAGMA busy_timeout = 5000")
             self._migrate()
         except sqlite3.DatabaseError as exc:
+            if hasattr(self, "conn"):
+                self.conn.close()
             raise StoreError(f"{self.path} is not a usable SQLite database: {exc}") from exc
 
     @property
