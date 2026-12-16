@@ -5,7 +5,13 @@ import pytest
 from conftest import load
 
 from nusadata.sources import get_source
-from nusadata.sources.bmkg_quakes import parse_felt, parse_tsunami
+from nusadata.sources.bmkg_quakes import (
+    feed_items,
+    normalize,
+    parse_coordinates,
+    parse_felt,
+    parse_tsunami,
+)
 
 
 def serve_bmkg(server):
@@ -163,3 +169,79 @@ def test_quake_fields_merge_whatever_the_feed_order(server, client):
     papua = next(r for r in result.records if r["longitude"] == 138.44)
     assert papua["tsunami_potential"] is False  # from the M5+ feed, not lost to the felt feed
     assert papua["felt"] == [{"mmi": "III", "places": "Sarmi, Jayapura"}]
+
+
+def test_quake_local_time_keeps_the_zone(server, client):
+    serve_bmkg(server)
+    records = {r["longitude"]: r for r in get_source("bmkg-quakes").collect(client).records}
+    assert records[115.08]["local_datetime"] == "2026-12-12T10:21:33+07:00"
+    assert records[115.08]["local_zone"] == "WIB"
+    assert records[121.90]["local_datetime"] == "2026-12-10T04:44:02+08:00"
+    assert records[121.90]["local_zone"] == "WITA"
+    assert records[121.90]["occurred_at"] == "2026-12-09T20:44:02+00:00"  # previous UTC day
+    assert records[138.44]["local_zone"] == "WIT"
+
+
+BARE_ITEM = {
+    "Tanggal": "05 Agu 2026",
+    "Jam": "01:02:03 WITA",
+    "Lintang": "0.55 LU",
+    "Bujur": "123.10 BT",
+    "Magnitude": "M 4,2",
+    "Kedalaman": "7 Km",
+    "Wilayah": " Laut Maluku ",
+}
+
+
+def test_quake_without_datetime_or_coordinates_field():
+    record = normalize(BARE_ITEM)
+    assert record is not None
+    assert record["occurred_at"] == "2026-08-04T17:02:03+00:00"
+    assert record["local_datetime"] == "2026-08-05T01:02:03+08:00"
+    assert (record["latitude"], record["longitude"]) == (0.55, 123.10)
+    assert record["magnitude"] == 4.2
+    assert record["depth_km"] == 7
+    assert record["region"] == "Laut Maluku"
+    assert record["tsunami_text"] is None
+    assert record["shakemap_url"] is None
+    assert record["id"] == "20260804T170203_0.55_123.10"
+
+
+def test_datetime_wins_over_local_fields():
+    record = normalize({**BARE_ITEM, "DateTime": "2026-08-04T17:02:03Z"})
+    assert record is not None
+    assert record["occurred_at"] == "2026-08-04T17:02:03+00:00"
+    naive = normalize({**BARE_ITEM, "DateTime": "2026-08-04 17:02:03"})  # BMKG's DateTime is UTC
+    assert naive is not None
+    assert naive["occurred_at"] == "2026-08-04T17:02:03+00:00"
+
+
+@pytest.mark.parametrize(
+    ("coords", "lintang", "bujur", "expected"),
+    [
+        ("-8.52,115.08", None, None, (-8.52, 115.08)),
+        ("", "8.52 LS", "115.08 BT", (-8.52, 115.08)),
+        (None, "2,40 LU", "96,10 BT", (2.40, 96.10)),
+        (None, "10.0 LU", "170.5 BB", (10.0, -170.5)),
+        ("abc,def", "1 LS", "100 BT", (-1.0, 100.0)),
+        ("-95.0,115.0", None, None, (None, None)),
+        ("-8.0,215.0", None, None, (None, None)),
+        (None, "8.52", "115.08", (None, None)),
+    ],
+)
+def test_coordinates(coords, lintang, bujur, expected):
+    assert parse_coordinates(coords, lintang, bujur) == expected
+
+
+def test_quake_rows_without_time_or_place_are_dropped():
+    assert normalize({**BARE_ITEM, "Jam": "01:02:03 UTC"}) is None  # unknown zone, no DateTime
+    assert normalize({**BARE_ITEM, "Lintang": "-"}) is None
+    assert feed_items([]) == []
+    assert feed_items({"Infogempa": {"gempa": "x"}}) == []
+    assert feed_items({"Infogempa": {"gempa": [1, {"a": 1}]}}) == [{"a": 1}]
+
+
+def test_negative_zero_coordinates_give_a_stable_id():
+    record = normalize({**BARE_ITEM, "Lintang": None, "Coordinates": "-0.001,123.1"})
+    assert record is not None
+    assert record["id"].endswith("_0.00_123.10")

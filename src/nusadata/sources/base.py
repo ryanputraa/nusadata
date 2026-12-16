@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Any, ClassVar
 
@@ -11,7 +12,7 @@ from ..http import PoliteClient
 
 @dataclass
 class CollectResult:
-    records: list[dict[str, Any]] = field(default_factory=list)
+    records: list[Mapping[str, Any]] = field(default_factory=list)
     cursor: str | None = None  # new incremental cursor to persist, if any
     pages: int = 0
     skipped_not_modified: int = 0
