@@ -14,7 +14,7 @@ import re
 from datetime import datetime
 from typing import Any, ClassVar, TypedDict, cast
 
-from ..http import PoliteClient
+from ..http import HttpClient
 from ..store import merge_record
 from ..timezones import parse_local, to_utc_iso, zone_for_offset
 from .base import CollectResult, Source
@@ -204,7 +204,7 @@ class BmkgQuakes(Source):
     # so a blank field never erases what an earlier run stored.
     merge_updates = True
 
-    def collect(self, client: PoliteClient, cursor: str | None = None) -> CollectResult:
+    def collect(self, client: HttpClient, cursor: str | None = None) -> CollectResult:
         feeds = self.options.get("feeds") or list(FEEDS)
         merged: dict[str, QuakeRecord] = {}
         result = CollectResult()

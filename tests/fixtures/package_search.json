@@ -1,0 +1,11 @@
+{"success": true, "result": {"count": 2, "results": [
+  {"id": "a1b2", "name": "jumlah-penduduk-per-kecamatan", "title": "Jumlah Penduduk per Kecamatan",
+   "notes": "<p>Data jumlah penduduk menurut kecamatan dan jenis kelamin.</p>",
+   "license_title": "Creative Commons Attribution", "metadata_modified": "2026-11-30T08:00:00",
+   "organization": {"name": "dinas-contoh", "title": "Dinas Kependudukan Contoh"},
+   "tags": [{"name": "penduduk", "display_name": "penduduk"}],
+   "resources": [{"name": "Penduduk 2025", "format": "csv", "url": "https://data.example.go.id/penduduk-2025.csv",
+                  "last_modified": "2026-11-30T08:00:00"}]},
+  {"id": "c3d4", "name": "kepadatan-penduduk", "title": "Kepadatan Penduduk", "notes": null,
+   "organization": null, "tags": [], "resources": []}
+]}}

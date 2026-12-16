@@ -7,7 +7,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Any, ClassVar
 
-from ..http import PoliteClient
+from ..http import HttpClient
 
 
 @dataclass
@@ -39,5 +39,5 @@ class Source(ABC):
         self.options = options
 
     @abstractmethod
-    def collect(self, client: PoliteClient, cursor: str | None = None) -> CollectResult:
+    def collect(self, client: HttpClient, cursor: str | None = None) -> CollectResult:
         """Fetch and normalize records. ``cursor`` is the value saved by the last run."""

@@ -63,7 +63,7 @@ def test_ckan_cursor_is_per_portal(server, client, store):
         {"success": True, "result": {"count": 1, "results": [pkg]}},
     )
     run_source(get_source("ckan", portal="aceh"), store, client)
-    assert store.get_cursor("ckan:aceh") == "2026-12-01T00:00:00"
+    assert store.get_cursor("ckan:aceh") == "2026-12-01T00:00:00+00:00"
     assert store.get_cursor("ckan:kaltim") is None
 
 

@@ -4,6 +4,7 @@ import httpx
 import pytest
 from conftest import load
 
+from nusadata.http import FetchError
 from nusadata.sources import get_source
 from nusadata.sources.bmkg_quakes import (
     feed_items,
@@ -13,6 +14,7 @@ from nusadata.sources.bmkg_quakes import (
     parse_tsunami,
 )
 from nusadata.sources.bmkg_weather import parse_forecast, slot_times
+from nusadata.sources.ckan import CkanError, parse_portals
 
 
 def serve_bmkg(server):
@@ -129,7 +131,7 @@ def test_ckan_pages_and_stops_at_cursor(server, client):
     source = get_source("ckan", portal="kaltim", rows=2)
     first = source.collect(client)
     assert len(first.records) == 5 and pages == [0, 2, 4]
-    assert first.cursor == "2026-12-12T00:00:00"
+    assert first.cursor == "2026-12-12T00:00:00+00:00"
     record = first.records[0]
     assert record["id"] == "kaltim:pkg-0"
     assert record["formats"] == ["CSV", "XLSX"]
@@ -142,7 +144,7 @@ def test_ckan_pages_and_stops_at_cursor(server, client):
     second = source.collect(client, cursor=first.cursor)
     assert [r["dataset_id"] for r in second.records] == ["pkg-9"]
     assert pages == [0]
-    assert second.cursor == "2026-12-13T00:00:00"
+    assert second.cursor == "2026-12-13T00:00:00+00:00"
 
 
 def test_ckan_cut_short_keeps_cursor(server, client):
@@ -285,3 +287,120 @@ def test_weather_ignores_malformed_parts():
     assert record["latitude"] is None
     assert record["temperature_c"] is None
     assert record["local_datetime"] == "2026-12-12T13:00:00+07:00"
+
+
+def test_ckan_without_count_walks_every_page(server, client):
+    """Some portals omit result.count; that must not end the walk after one page."""
+    packages = [ckan_package(i, f"2026-12-{12 - i:02d}T00:00:00") for i in range(5)]
+    pages: list[int] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        start, rows = int(request.url.params["start"]), int(request.url.params["rows"])
+        pages.append(start)
+        return httpx.Response(
+            200, json={"success": True, "result": {"results": packages[start : start + rows]}}
+        )
+
+    server.route("/api/3/action/package_search", handler)
+    result = get_source("ckan", portal="kaltim", rows=2).collect(client)
+    assert len(result.records) == 5
+    assert pages == [0, 2, 4]
+    assert result.cursor == "2026-12-12T00:00:00+00:00"
+
+
+def test_ckan_times_are_utc_and_cursor_compares_as_time(server, client):
+    packages = [
+        ckan_package(1, "2026-12-02T10:00:00.250000"),
+        ckan_package(2, "2026-12-02T09:59:59.999999"),
+        ckan_package(3, "2026-12-01T00:00:00"),
+    ]
+    server.route("/api/3/action/package_search", ckan_handler(packages, []))
+    source = get_source("ckan", portal="kaltim")
+    first = source.collect(client)
+    assert first.records[0]["occurred_at"] == "2026-12-02T10:00:00.250000+00:00"
+    assert first.records[0]["created_at"] == "2025-01-01T00:00:00+00:00"
+    assert first.cursor == "2026-12-02T10:00:00.250000+00:00"
+    # a cursor written by an older version (no offset) still compares correctly
+    again = source.collect(client, cursor="2026-12-02T09:59:59.999999")
+    assert [r["dataset_id"] for r in again.records] == ["pkg-1"]
+
+
+def test_ckan_portal_that_ignores_sort_is_walked_fully(server, client):
+    oldest_first = [ckan_package(i, f"2026-12-{i + 1:02d}T00:00:00") for i in range(5)]
+    server.route("/api/3/action/package_search", ckan_handler(oldest_first, []))
+    result = get_source("ckan", portal="kaltim", rows=2).collect(
+        client, cursor="2026-12-03T00:00:00+00:00"
+    )
+    # the first item is already known, but the order shows the portal ignored sort=,
+    # so the walk continues and finds the two newer datasets on later pages
+    assert sorted(r["dataset_id"] for r in result.records) == ["pkg-3", "pkg-4"]
+    assert result.cursor == "2026-12-05T00:00:00+00:00"
+
+
+def test_ckan_skips_packages_without_an_id(server, client):
+    broken = {"name": "no-id", "metadata_modified": "2026-12-12T00:00:00"}
+    packages = [broken, ckan_package(1, "2026-12-11T00:00:00")]
+    server.route("/api/3/action/package_search", ckan_handler(packages, []))
+    result = get_source("ckan", portal="kaltim").collect(client)
+    assert [r["dataset_id"] for r in result.records] == ["pkg-1"]
+
+
+def test_ckan_error_message_from_a_409(server, client):
+    server.route(
+        "/api/3/action/package_search",
+        lambda r: httpx.Response(
+            409,
+            json={"success": False, "error": {"__type": "Search Query Error", "q": ["bad"]}},
+        ),
+    )
+    with pytest.raises(CkanError, match="Search Query Error"):
+        get_source("ckan", portal="kaltim").collect(client)
+
+
+def test_ckan_html_instead_of_json(server, client):
+    server.route("/api/3/action/package_search", lambda r: httpx.Response(200, text="<html>"))
+    with pytest.raises(FetchError, match="not valid JSON"):
+        get_source("ckan", portal="kaltim").collect(client)
+
+
+def test_ckan_search_and_show(server, client):
+    server.json("/api/3/action/package_search", load("package_search.json"))
+    source = get_source("ckan", portal="kaltim")
+    total, datasets = source.search(client, "penduduk", rows=5)
+    assert total == 2
+    assert datasets[0]["title"] == "Jumlah Penduduk per Kecamatan"
+    assert datasets[1]["organization"] is None
+    params = server.requests[-1].url.params
+    assert (params["q"], params["rows"]) == ("penduduk", "5")
+
+    server.json("/api/3/action/package_show", {"success": True, "result": ckan_package(7, "x")})
+    shown = source.show(client, "dataset-7")
+    assert shown["dataset_id"] == "pkg-7"
+    assert shown["modified_at"] == "x"  # unparseable times are passed through
+    assert shown["occurred_at"] is None
+    assert server.requests[-1].url.params["id"] == "dataset-7"
+
+    server.route(
+        "/api/3/action/package_show",
+        lambda r: httpx.Response(
+            404, json={"success": False, "error": {"message": "Not found", "__type": "Not Found"}}
+        ),
+    )
+    with pytest.raises(CkanError, match="Not found"):
+        source.show(client, "nope")
+
+
+def test_parse_portals():
+    spec = "Jabar=https://opendata.jabarprov.go.id/, bad=http://x, =https://y, z=https://, ok-2=https://a.b"
+    assert parse_portals(spec) == {
+        "jabar": "https://opendata.jabarprov.go.id",
+        "ok-2": "https://a.b",
+    }
+    assert parse_portals("") == {}
+
+
+def test_ckan_rejects_bad_settings():
+    with pytest.raises(ValueError, match="must start with"):
+        get_source("ckan", base_url="data.example.go.id")
+    with pytest.raises(ValueError, match="at least 1"):
+        get_source("ckan", portal="kaltim", rows=-5)

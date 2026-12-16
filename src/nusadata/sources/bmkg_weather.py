@@ -14,7 +14,7 @@ import re
 from datetime import UTC, datetime
 from typing import Any, ClassVar, TypedDict
 
-from ..http import PoliteClient
+from ..http import HttpClient
 from ..timezones import IANA_TO_ZONE, ZONES, to_utc_iso, zone_for_offset
 from .base import CollectResult, Source
 
@@ -161,7 +161,7 @@ class BmkgWeather(Source):
     # 1.1 s between requests keeps us under BMKG's 60 requests per minute.
     host_intervals: ClassVar[dict[str, float]] = {"api.bmkg.go.id": 1.1}
 
-    def collect(self, client: PoliteClient, cursor: str | None = None) -> CollectResult:
+    def collect(self, client: HttpClient, cursor: str | None = None) -> CollectResult:
         codes = self.options.get("adm4") or []
         if not codes:
             raise ValueError("bmkg-weather needs at least one --adm4 code, e.g. 31.71.03.1001")
