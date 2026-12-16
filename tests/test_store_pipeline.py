@@ -6,7 +6,7 @@ import json
 import httpx
 from conftest import load
 
-from nusadata.export import to_csv_string, write_jsonl
+from nusadata.export import to_csv_string, to_geojson, write_geojson, write_jsonl
 from nusadata.http import PoliteClient
 from nusadata.pipeline import run_source
 from nusadata.ratelimit import HostRateLimiter
@@ -68,13 +68,13 @@ def test_ckan_cursor_is_per_portal(server, client, store):
 
 
 def test_exports():
-    rows = [{"id": "a", "tags": ["x", "y"]}, {"id": "b", "extra": 1}]
+    rows = [{"tags": ["x", "y"], "id": "a"}, {"id": "b", "extra": 1, "occurred_at": "t"}]
     text = to_csv_string(rows)
-    assert text.splitlines()[0] == "id,tags,extra"
+    assert text.splitlines()[0] == "id,occurred_at,tags,extra"
     assert '"[""x"", ""y""]"' in text
     buf = io.StringIO()
     assert write_jsonl(rows, buf) == 2
-    assert json.loads(buf.getvalue().splitlines()[1]) == {"extra": 1, "id": "b"}
+    assert json.loads(buf.getvalue().splitlines()[1]) == {"extra": 1, "id": "b", "occurred_at": "t"}
 
 
 def test_failed_run_does_not_keep_etags_for_unsaved_data(server, store):
@@ -141,3 +141,24 @@ def test_upsert_merge_fills_gaps_but_takes_new_values(store):
     assert next(store.iter_records("s")) == {"id": 1, "a": "x", "b": [1], "c": False}
     result = store.upsert("s", [{"id": 1, "a": None}], merge=True)
     assert result.unchanged == 1
+
+
+def test_empty_csv_export_writes_nothing():
+    assert to_csv_string([]) == ""
+
+
+def test_geojson_export():
+    rows = [
+        {"id": "a", "latitude": -8.52, "longitude": 115.08, "magnitude": 4.8},
+        {"id": "b", "latitude": None, "longitude": None},
+        {"id": "c", "title": "a dataset"},
+    ]
+    collection = to_geojson(rows)
+    assert collection["type"] == "FeatureCollection"
+    [feature] = collection["features"]
+    assert feature["id"] == "a"
+    assert feature["geometry"] == {"type": "Point", "coordinates": [115.08, -8.52]}
+    assert feature["properties"] == {"id": "a", "magnitude": 4.8}
+    buf = io.StringIO()
+    assert write_geojson(rows, buf) == 1
+    assert json.loads(buf.getvalue()) == collection

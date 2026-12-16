@@ -5,22 +5,28 @@ from __future__ import annotations
 import argparse
 import contextlib
 import logging
+import os
 import random
 import re
 import sys
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from typing import Any, TextIO
 
 from . import __version__
-from .export import write_csv, write_jsonl
+from .export import FORMATS, WRITERS
 from .http import DEFAULT_USER_AGENT, PoliteClient
 from .pipeline import run_source
 from .ratelimit import HostRateLimiter
 from .sources import REGISTRY, get_source
-from .store import Store
+from .sources.bmkg_quakes import FEEDS
+from .sources.ckan import PORTALS
+from .store import Store, StoreError, time_bound
 
 _DURATION = re.compile(r"^(\d+(?:\.\d+)?)([smh]?)$")
+#: The shortest interval ``watch`` accepts. The feeds it polls change a few times an hour
+#: at most, so anything faster only adds load on the publisher.
+MIN_WATCH_INTERVAL = 60.0
 
 
 def parse_duration(text: str) -> float:
@@ -30,6 +36,46 @@ def parse_duration(text: str) -> float:
         raise argparse.ArgumentTypeError(f"invalid duration {text!r}; try 30s, 5m or 1h")
     value, unit = float(match.group(1)), match.group(2) or "s"
     return value * {"s": 1, "m": 60, "h": 3600}[unit]
+
+
+def _watch_interval(text: str) -> float:
+    seconds = parse_duration(text)
+    if seconds < MIN_WATCH_INTERVAL:
+        raise argparse.ArgumentTypeError(
+            f"must be at least {MIN_WATCH_INTERVAL:.0f}s to keep the load on publishers low"
+        )
+    return seconds
+
+
+def _int_at_least(minimum: int) -> Callable[[str], int]:
+    def parse(text: str) -> int:
+        try:
+            value = int(text)
+        except ValueError:
+            raise argparse.ArgumentTypeError(f"expected a whole number, got {text!r}") from None
+        if value < minimum:
+            raise argparse.ArgumentTypeError(f"expected {minimum} or more, got {value}")
+        return value
+
+    return parse
+
+
+def _non_negative_float(text: str) -> float:
+    try:
+        value = float(text)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"expected a number of seconds, got {text!r}") from None
+    if not value >= 0:  # also rejects NaN
+        raise argparse.ArgumentTypeError(f"expected 0 or more, got {text!r}")
+    return value
+
+
+def _time(text: str) -> str:
+    try:
+        time_bound(text)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(str(exc)) from None
+    return text
 
 
 def _source_options(args: argparse.Namespace) -> dict[str, Any]:
@@ -56,6 +102,8 @@ def cmd_sources(_: argparse.Namespace) -> int:
     for name, cls in REGISTRY.items():
         print(f"{name:14} {cls.title}")
         print(f"{'':14} {cls.homepage}")
+        if cls.attribution:
+            print(f"{'':14} {cls.attribution}")
     return 0
 
 
@@ -71,12 +119,14 @@ def cmd_collect(args: argparse.Namespace) -> int:
 
 def cmd_watch(args: argparse.Namespace) -> int:
     source = get_source(args.source, **_source_options(args))
-    print(f"watching {source.name} every {args.every:.0f}s (Ctrl+C to stop)")
+    print(f"watching {source.name} every {args.every:.0f}s (Ctrl+C to stop)", flush=True)
     runs = 0
+    status = "ok"
     try:
         with Store(args.db) as store, _client(args, store) as client:
             while args.times == 0 or runs < args.times:
                 summary = run_source(source, store, client)
+                status = summary.status
                 runs += 1
                 print(time.strftime("%Y-%m-%d %H:%M:%S"), summary.line(), flush=True)
                 if args.times and runs >= args.times:
@@ -85,12 +135,12 @@ def cmd_watch(args: argparse.Namespace) -> int:
                 time.sleep(args.every * random.uniform(0.9, 1.1))
     except KeyboardInterrupt:
         print("\nstopped")
-    return 0
+    return 0 if status == "ok" else 1
 
 
 @contextlib.contextmanager
 def _output(path: str | None) -> Iterator[TextIO]:
-    if not path:
+    if not path or path == "-":
         yield sys.stdout
         return
     with open(path, "w", encoding="utf-8", newline="") as handle:
@@ -98,16 +148,20 @@ def _output(path: str | None) -> Iterator[TextIO]:
 
 
 def cmd_export(args: argparse.Namespace) -> int:
-    with Store(args.db) as store:
-        records = store.iter_records(args.source, since=args.since, limit=args.limit)
+    with Store(args.db, readonly=True) as store:
+        records = store.iter_records(
+            args.source, since=args.since, until=args.until, limit=args.limit
+        )
         with _output(args.output) as out:
-            writer = write_csv if args.format == "csv" else write_jsonl
-            count = writer(records, out)
+            count = WRITERS[args.format](records, out)
     print(f"exported {count} record(s)", file=sys.stderr)
     return 0
 
 
 def cmd_status(args: argparse.Namespace) -> int:
+    if not os.path.exists(args.db):
+        print(f"no database at {args.db} yet; run `nusadata collect bmkg-quakes` to start")
+        return 0
     with Store(args.db) as store:
         rows = store.sources()
         runs = store.recent_runs(args.runs)
@@ -121,10 +175,32 @@ def cmd_status(args: argparse.Namespace) -> int:
         for run in runs:
             print(
                 f"  #{run['id']:<4} {run['source']:14} {run['status']:6} "
-                f"+{run['inserted']} ~{run['updated']} ={run['unchanged']}  {run['started_at']}"
+                f"+{run['inserted']} ~{run['updated']} ={run['unchanged']}  "
+                f"{run['requests']} req, {run['not_modified']} not modified  {run['started_at']}"
                 + (f"  {run['error']}" if run["error"] else "")
             )
     return 0
+
+
+def _common(parser: argparse.ArgumentParser, *, top_level: bool) -> None:
+    """--db and -v, accepted both before and after the subcommand.
+
+    On subcommands the defaults are suppressed so a value given before the subcommand
+    is not overwritten by the subcommand's default.
+    """
+    db_default = os.environ.get("NUSADATA_DB", "nusadata.db")
+    parser.add_argument(
+        "--db",
+        default=db_default if top_level else argparse.SUPPRESS,
+        help="SQLite file (default: $NUSADATA_DB or nusadata.db)",
+    )
+    parser.add_argument(
+        "-v",
+        "--verbose",
+        action="store_true",
+        default=False if top_level else argparse.SUPPRESS,
+        help="log HTTP activity",
+    )
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -132,47 +208,68 @@ def build_parser() -> argparse.ArgumentParser:
         prog="nusadata", description="Polite, incremental collectors for Indonesian open data."
     )
     parser.add_argument("--version", action="version", version=f"nusadata {__version__}")
-    parser.add_argument("-v", "--verbose", action="store_true", help="log HTTP activity")
-    parser.add_argument("--db", default="nusadata.db", help="SQLite file (default: nusadata.db)")
-    sub = parser.add_subparsers(dest="command", required=True)
+    _common(parser, top_level=True)
+    sub = parser.add_subparsers(dest="command", required=True, metavar="command")
 
-    sub.add_parser("sources", help="list available sources").set_defaults(func=cmd_sources)
+    def add(
+        name: str, help_text: str, func: Callable[[argparse.Namespace], int]
+    ) -> argparse.ArgumentParser:
+        p = sub.add_parser(name, help=help_text, description=help_text)
+        _common(p, top_level=False)
+        p.set_defaults(func=func)
+        return p
+
+    add("sources", "list available sources", cmd_sources)
 
     def add_collect_args(p: argparse.ArgumentParser) -> None:
         p.add_argument("source", choices=sorted(REGISTRY))
-        p.add_argument("--feed", action="append", help="bmkg-quakes: latest, recent_m5, felt")
+        p.add_argument(
+            "--feed", action="append", choices=list(FEEDS), help="bmkg-quakes: feed (repeatable)"
+        )
         p.add_argument("--adm4", action="append", help="bmkg-weather: village code (repeatable)")
-        p.add_argument("--portal", help="ckan: preset portal (kaltim, aceh, bnpb)")
+        p.add_argument("--portal", help=f"ckan: preset portal ({', '.join(PORTALS)})")
         p.add_argument("--base-url", help="ckan: any CKAN portal base URL")
         p.add_argument("--query", help="ckan: Solr query (default *:*)")
-        p.add_argument("--rows", type=int, help="ckan: page size (default 100)")
-        p.add_argument("--max-pages", type=int, help="ckan: page cap per run (default 50)")
-        p.add_argument("--user-agent", default=DEFAULT_USER_AGENT)
+        p.add_argument("--rows", type=_int_at_least(1), help="ckan: page size (default 100)")
         p.add_argument(
-            "--min-interval", type=float, default=1.0, help="seconds between requests per host"
+            "--max-pages", type=_int_at_least(1), help="ckan: page cap per run (default 50)"
+        )
+        p.add_argument(
+            "--user-agent", default=DEFAULT_USER_AGENT, help="identify yourself to publishers"
+        )
+        p.add_argument(
+            "--min-interval",
+            type=_non_negative_float,
+            default=1.0,
+            help="seconds between requests per host (default 1; sources may ask for more)",
         )
 
-    collect = sub.add_parser("collect", help="fetch once and store")
-    add_collect_args(collect)
-    collect.set_defaults(func=cmd_collect)
+    add_collect_args(add("collect", "fetch once and store", cmd_collect))
 
-    watch = sub.add_parser("watch", help="collect on a schedule")
+    watch = add("watch", "collect on a schedule", cmd_watch)
     add_collect_args(watch)
-    watch.add_argument("--every", type=parse_duration, default=parse_duration("5m"))
-    watch.add_argument("--times", type=int, default=0, help="stop after N runs (0 = forever)")
-    watch.set_defaults(func=cmd_watch)
+    watch.add_argument(
+        "--every",
+        type=_watch_interval,
+        default=parse_duration("5m"),
+        help="time between runs, e.g. 90s, 5m, 1h (default 5m, minimum 60s)",
+    )
+    watch.add_argument(
+        "--times", type=_int_at_least(0), default=0, help="stop after N runs (0 = forever)"
+    )
 
-    export = sub.add_parser("export", help="write stored records as CSV or JSON Lines")
+    export = add("export", "write stored records as CSV, JSON Lines or GeoJSON", cmd_export)
     export.add_argument("source", choices=sorted(REGISTRY))
-    export.add_argument("--format", choices=["csv", "jsonl"], default="csv")
-    export.add_argument("--since", help="only records at or after this ISO time")
-    export.add_argument("--limit", type=int)
+    export.add_argument("--format", choices=FORMATS, default="csv")
+    export.add_argument(
+        "--since", type=_time, help="records at or after this date or ISO time (UTC if no offset)"
+    )
+    export.add_argument("--until", type=_time, help="records before this date or ISO time")
+    export.add_argument("--limit", type=_int_at_least(1), help="newest N records only")
     export.add_argument("-o", "--output", help="file to write (default: stdout)")
-    export.set_defaults(func=cmd_export)
 
-    status = sub.add_parser("status", help="record counts and recent runs")
-    status.add_argument("--runs", type=int, default=10)
-    status.set_defaults(func=cmd_status)
+    status = add("status", "record counts and recent runs", cmd_status)
+    status.add_argument("--runs", type=_int_at_least(1), default=10)
     return parser
 
 
@@ -184,6 +281,19 @@ def main(argv: list[str] | None = None) -> int:
     )
     try:
         return int(args.func(args))
-    except ValueError as exc:
+    except ValueError as exc:  # bad options, caught before anything is fetched
         print(f"error: {exc}", file=sys.stderr)
         return 2
+    except BrokenPipeError:
+        # The reader went away (e.g. `nusadata export ... | head`). Point stdout at devnull
+        # so the interpreter's final flush doesn't raise again, and exit quietly.
+        with contextlib.suppress(OSError, ValueError):
+            devnull = os.open(os.devnull, os.O_WRONLY)
+            os.dup2(devnull, sys.stdout.fileno())
+        return 141
+    except (StoreError, OSError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    except KeyboardInterrupt:
+        print("\ninterrupted", file=sys.stderr)
+        return 130
