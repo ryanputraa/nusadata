@@ -399,7 +399,8 @@ Old 15-digit format. For a company, government body or non-resident the 16-digit
   alone for ten minutes rather than assumed open; a missing `robots.txt` (404) allows
   everything.
 - Requests to one host are spaced at least a second apart (1.1 s for BMKG's forecast
-  API). A 429 or 503 doubles that host's interval for the rest of the run.
+  API). A 429 or 503 doubles that host's interval, up to a minute, for as long as the
+  process runs.
 - Timeouts, 408, 429 and 5xx are retried with capped, jittered exponential backoff.
   A short `Retry-After` is waited out; a long one (over two minutes) ends the request
   and the host is left alone until then.
