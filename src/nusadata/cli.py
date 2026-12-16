@@ -379,9 +379,12 @@ def build_parser() -> argparse.ArgumentParser:
 
     server = add(
         "mcp",
-        'run the MCP server (needs: pip install "nusadata[mcp]"); --db feeds its '
-        "collected_records tool",
+        'run the MCP server (needs pip install "nusadata[mcp]")',
         cmd_mcp,
+    )
+    server.epilog = (
+        "Speaks MCP over stdio by default, for clients that start the server themselves. "
+        "The collected_records tool reads the database given by --db."
     )
     add_server_arguments(server)
     return parser
