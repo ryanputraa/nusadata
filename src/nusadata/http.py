@@ -147,7 +147,7 @@ class PoliteClient:
             follow_redirects=True,
             transport=transport,
         )
-        self.robots = RobotsPolicy(user_agent, self._fetch_robots)
+        self.robots = RobotsPolicy(user_agent, self._fetch_robots, clock=clock)
         self.stats = {"requests": 0, "not_modified": 0, "retries": 0}
 
     def _fetch_robots(self, robots_url: str) -> tuple[int, str]:
@@ -173,8 +173,8 @@ class PoliteClient:
         if not self.robots.allowed(url):
             if self.robots.unreachable(url):
                 raise DisallowedByRobots(
-                    f"robots.txt for {host} could not be read, so the host is skipped "
-                    f"this run: {url}"
+                    f"robots.txt for {host} could not be read, so the host is left alone "
+                    f"for now: {url}"
                 )
             raise DisallowedByRobots(f"robots.txt disallows {url}")
         delay = self.robots.crawl_delay(url)

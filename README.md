@@ -243,10 +243,10 @@ And the offline helpers are plain functions:
 from nusadata.rupiah import format_rupiah, terbilang_rupiah
 from nusadata.tax import calculate_ppn, check_npwp
 
-terbilang_rupiah(1250000)          # 'satu juta dua ratus lima puluh ribu rupiah'
-format_rupiah("1250000.5")         # 'Rp 1.250.000,50'
-calculate_ppn(7500000)["total"]    # '8325000'
-check_npwp("01.234.567.8-901.000")["npwp16"]   # '0012345678901000'
+terbilang_rupiah(1250000)  # 'satu juta dua ratus lima puluh ribu rupiah'
+format_rupiah("1250000.5")  # 'Rp 1.250.000,50'
+calculate_ppn(7500000)["total"]  # '8325000'
+check_npwp("01.234.567.8-901.000")["npwp16"]  # '0012345678901000'
 ```
 
 The package is typed (`py.typed`) and checked with `mypy --strict`. To add a source, see
@@ -394,9 +394,10 @@ Old 15-digit format. For a company, government body or non-resident the 16-digit
 
 - The default User-Agent names the project and links here. If you run nusadata at any
   scale, pass `--user-agent` with your own contact details.
-- `robots.txt` is read once per host per run and obeyed, including `Crawl-delay`. If it
-  can't be read because the server errors or rate-limits, the host is skipped for that
-  run rather than assumed open; a missing `robots.txt` (404) allows everything.
+- `robots.txt` is read once per host, obeyed (including `Crawl-delay`) and re-read after
+  a day. If it can't be read because the server errors or rate-limits, the host is left
+  alone for ten minutes rather than assumed open; a missing `robots.txt` (404) allows
+  everything.
 - Requests to one host are spaced at least a second apart (1.1 s for BMKG's forecast
   API). A 429 or 503 doubles that host's interval for the rest of the run.
 - Timeouts, 408, 429 and 5xx are retried with capped, jittered exponential backoff.

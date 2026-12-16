@@ -25,7 +25,7 @@ def test_missing_robots_means_allowed(server, client):
 
 
 def test_robots_server_error_blocks_host(server, client):
-    # a robots.txt that answers 5xx means "unknown", so the host is skipped this run
+    # a robots.txt that answers 5xx means "unknown", so the host is left alone for now
     original = server.handle
 
     def handle(request):
@@ -50,6 +50,55 @@ def test_robots_fetched_once_per_host(server, client):
     client.get("https://example.go.id/a.json")
     client.get("https://example.go.id/b.json")
     assert server.hits("/robots.txt") == 1
+
+
+def test_robots_is_reread_after_a_day(server, sleeps):
+    now = [0.0]
+    c = PoliteClient(
+        rate_limiter=HostRateLimiter(0, sleep=sleeps.append),
+        transport=httpx.MockTransport(server.handle),
+        sleep=sleeps.append,
+        clock=lambda: now[0],
+    )
+    server.json("/a.json", {})
+    c.get("https://example.go.id/a.json")
+    now[0] += 23 * 3600
+    c.get("https://example.go.id/a.json")
+    assert server.hits("/robots.txt") == 1
+    server.robots = "User-agent: *\nDisallow: /a.json\n"
+    now[0] += 2 * 3600
+    with pytest.raises(DisallowedByRobots, match="disallows"):
+        c.get("https://example.go.id/a.json")
+    assert server.hits("/robots.txt") == 2
+    c.close()
+
+
+def test_unreadable_robots_is_tried_again_later(server, sleeps):
+    # One bad answer must not shun a host for the life of a long-running process.
+    now = [0.0]
+    answers = [httpx.Response(503), httpx.Response(200, text="User-agent: *\nAllow: /\n")]
+
+    def handle(request):
+        if request.url.path == "/robots.txt":
+            return answers.pop(0)
+        return server.handle(request)
+
+    c = PoliteClient(
+        rate_limiter=HostRateLimiter(0, sleep=sleeps.append),
+        transport=httpx.MockTransport(handle),
+        sleep=sleeps.append,
+        clock=lambda: now[0],
+    )
+    server.json("/a.json", {"ok": True})
+    with pytest.raises(DisallowedByRobots, match="could not be read"):
+        c.get("https://example.go.id/a.json")
+    now[0] += 60
+    with pytest.raises(DisallowedByRobots):  # still within the wait, so not asked again
+        c.get("https://example.go.id/a.json")
+    now[0] += 600
+    assert c.get("https://example.go.id/a.json").json() == {"ok": True}
+    assert answers == []
+    c.close()
 
 
 def test_crawl_delay_is_honoured(server, client):

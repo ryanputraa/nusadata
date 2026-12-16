@@ -30,7 +30,9 @@ First public release.
   host is left alone until that time. HTTP-date values without a zone are read as UTC.
 - ETags are saved only after a run's records are stored, so a failed run can't make the
   next run skip data it never saved.
-- `robots.txt` answering 429 or 5xx means the host is skipped for the run.
+- `robots.txt` answering 429 or 5xx means the host is left alone for ten minutes, and
+  a file that was read is re-read after 24 hours, so `watch` and the MCP server follow
+  changes without shunning a host for good after one bad answer.
 
 ### Storage and exports
 
