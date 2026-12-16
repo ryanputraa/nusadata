@@ -69,6 +69,7 @@ def client(server: FakeServer, sleeps: list[float]) -> PoliteClient:
         transport=httpx.MockTransport(server.handle),
         sleep=fake_sleep,
         backoff_base=2,
+        jitter=0,
     )
     yield c
     c.close()

@@ -14,8 +14,9 @@ class RobotsPolicy:
     Following the conventions most crawlers use (and RFC 9309):
 
     * 2xx: obey the file.
-    * 4xx (including 404): no restrictions.
-    * 5xx or a network error: treat the whole host as disallowed for this run.
+    * 4xx (including 404): no restrictions, except 429.
+    * 429, 5xx or a network error: treat the whole host as disallowed for this run. A
+      429 says the server is overloaded, not that the file is missing.
     """
 
     def __init__(self, user_agent: str, fetch_text: Callable[[str], tuple[int, str]]) -> None:
@@ -41,7 +42,7 @@ class RobotsPolicy:
             status, body = 503, ""
         if 200 <= status < 300:
             parser.parse(body.splitlines())
-        elif 400 <= status < 500:
+        elif 400 <= status < 500 and status != 429:
             parser.parse([])  # no robots.txt means no restrictions
         else:
             parser = None  # unknown state: disallow everything this run

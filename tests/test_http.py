@@ -1,9 +1,12 @@
 from __future__ import annotations
 
+import email.utils
+from datetime import UTC, datetime, timedelta
+
 import httpx
 import pytest
 
-from nusadata.http import DisallowedByRobots, FetchError, PoliteClient
+from nusadata.http import DisallowedByRobots, FetchError, PoliteClient, _retry_after_seconds
 from nusadata.ratelimit import HostRateLimiter
 
 
@@ -133,3 +136,128 @@ def test_disallowed_message_explains_reason(server, client):
     server.robots = "User-agent: *\nDisallow: /\n"
     with pytest.raises(DisallowedByRobots, match=r"robots\.txt disallows"):
         client.get("https://example.go.id/x.json")
+
+
+def test_long_retry_after_gives_up_and_blocks_the_host(server, sleeps):
+    clock = {"now": 1000.0}
+    server.route(
+        "/busy.json", lambda r: httpx.Response(503, headers={"Retry-After": "3600"}, text="")
+    )
+    server.json("/other.json", {})
+    c = PoliteClient(
+        rate_limiter=HostRateLimiter(0, sleep=sleeps.append),
+        transport=httpx.MockTransport(server.handle),
+        sleep=sleeps.append,
+        max_retry_after=60,
+        clock=lambda: clock["now"],
+    )
+    with pytest.raises(FetchError, match="asked to wait 3600s") as info:
+        c.get("https://example.go.id/busy.json")
+    assert info.value.status == 503
+    assert server.hits("/busy.json") == 1  # no retry before the server said we could
+    assert sleeps == []
+    # the whole host is left alone until then, without sending anything
+    with pytest.raises(FetchError, match="wait"):
+        c.get("https://example.go.id/other.json")
+    assert server.hits("/other.json") == 0
+    clock["now"] += 3601
+    assert c.get("https://example.go.id/other.json").json() == {}
+    c.close()
+
+
+def test_retry_after_http_date(server, client, sleeps):
+    calls = {"n": 0}
+
+    def limited(request):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            when = email.utils.format_datetime(datetime.now(UTC) + timedelta(seconds=30))
+            return httpx.Response(429, headers={"Retry-After": when})
+        return httpx.Response(200, json={})
+
+    server.route("/limited.json", limited)
+    client.get("https://example.go.id/limited.json")
+    assert 25 < sleeps[0] <= 30
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [("120", 120.0), (" 5 ", 5.0), ("soon", None), ("", None), (None, None), ("-3", None)],
+)
+def test_retry_after_parsing(value, expected):
+    assert _retry_after_seconds(value) == expected
+
+
+def test_retry_after_date_without_zone_is_utc():
+    past = "Thu, 01 Jan 2015 00:00:00 -0000"
+    assert _retry_after_seconds(past) == 0.0
+
+
+def test_invalid_json_is_a_fetch_error(server, client):
+    server.route("/page", lambda r: httpx.Response(200, text="<html>maintenance</html>"))
+    with pytest.raises(FetchError, match="not valid JSON"):
+        client.get("https://example.go.id/page").json()
+
+
+def test_client_error_keeps_the_body(server, client):
+    server.route("/api", lambda r: httpx.Response(409, json={"error": {"message": "bad q"}}))
+    with pytest.raises(FetchError) as info:
+        client.get("https://example.go.id/api")
+    assert info.value.status == 409
+    assert "bad q" in info.value.body
+
+
+def test_robots_429_is_not_read_as_allow_all(server, sleeps):
+    def handle(request):
+        if request.url.path == "/robots.txt":
+            return httpx.Response(429)
+        return server.handle(request)
+
+    c = PoliteClient(
+        rate_limiter=HostRateLimiter(0, sleep=sleeps.append),
+        transport=httpx.MockTransport(handle),
+        sleep=sleeps.append,
+    )
+    with pytest.raises(DisallowedByRobots, match="could not be read"):
+        c.get("https://example.go.id/data.json")
+    c.close()
+
+
+def test_backoff_is_capped_and_jittered(server, sleeps):
+    server.route("/down.json", lambda r: httpx.Response(500))
+    c = PoliteClient(
+        rate_limiter=HostRateLimiter(0, sleep=sleeps.append),
+        transport=httpx.MockTransport(server.handle),
+        sleep=sleeps.append,
+        max_retries=6,
+        backoff_base=10,
+        max_backoff=30,
+        jitter=0.5,
+    )
+    with pytest.raises(FetchError):
+        c.get("https://example.go.id/down.json")
+    assert len(sleeps) == 6
+    assert sleeps[0] >= 1
+    assert all(s <= 30 for s in sleeps)
+    c.close()
+
+
+def test_validators_are_cleared_when_the_server_drops_them(server, store):
+    responses = iter(
+        [
+            httpx.Response(200, json={"v": 1}, headers={"ETag": '"v1"'}),
+            httpx.Response(200, json={"v": 2}),
+        ]
+    )
+    server.route("/feed.json", lambda r: next(responses))
+    c = PoliteClient(
+        rate_limiter=HostRateLimiter(0, sleep=lambda s: None),
+        validator_cache=store,
+        transport=httpx.MockTransport(server.handle),
+        sleep=lambda s: None,
+    )
+    c.get("https://example.go.id/feed.json")
+    assert store.get_validators("https://example.go.id/feed.json") == ('"v1"', None)
+    c.get("https://example.go.id/feed.json")
+    assert store.get_validators("https://example.go.id/feed.json") == (None, None)
+    c.close()

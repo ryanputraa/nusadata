@@ -233,6 +233,9 @@ class Store:
 
     def set_validators(self, url: str, etag: str | None, last_modified: str | None) -> None:
         if not etag and not last_modified:
+            # The server stopped sending validators; don't keep sending stale ones.
+            with self.conn:
+                self.conn.execute("DELETE FROM http_validators WHERE url=?", (url,))
             return
         with self.conn:
             self.conn.execute(
