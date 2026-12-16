@@ -5,18 +5,72 @@ on:
     branches: [main]
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install -e ".[dev]"
+      - run: ruff check .
+      - run: ruff format --check .
+      - run: mypy
+
   test:
     runs-on: ubuntu-latest
     strategy:
+      fail-fast: false
       matrix:
-        python-version: ["3.10", "3.12", "3.13"]
+        python-version: ["3.11", "3.12", "3.13"]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python-version }}
       - run: pip install -e ".[dev]"
-      - run: ruff check . && ruff format --check .
-      - run: pytest -q
+      - run: pytest -q --cov --cov-report=term
       - run: python examples/offline_demo.py
+
+  core-only:
+    # The MCP extra is optional: the collectors and CLI must work without it.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install -e . pytest
+      - run: pytest -q
+      - name: nusadata mcp explains how to install the extra
+        run: |
+          status=0
+          nusadata mcp 2> err.txt || status=$?
+          cat err.txt
+          test "$status" -eq 1 && grep -qF 'pip install "nusadata[mcp]"' err.txt
+
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install build twine
+      - run: python -m build
+      - run: twine check --strict dist/*
+      - name: Install the wheel and start the MCP server
+        run: |
+          python -m venv /tmp/wheel-env
+          /tmp/wheel-env/bin/pip install "$(ls dist/*.whl)[mcp]"
+          /tmp/wheel-env/bin/nusadata --version
+          /tmp/wheel-env/bin/nusadata-mcp --version
+          /tmp/wheel-env/bin/nusadata terbilang 1250000 --rupiah
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/
