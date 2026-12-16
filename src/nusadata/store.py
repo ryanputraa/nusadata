@@ -5,7 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import sqlite3
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -54,9 +54,23 @@ def utcnow() -> str:
     return datetime.now(UTC).replace(microsecond=0).isoformat()
 
 
-def content_hash(payload: dict[str, Any]) -> str:
+def content_hash(payload: Mapping[str, Any]) -> str:
     blob = json.dumps(payload, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
     return hashlib.sha256(blob.encode("utf-8")).hexdigest()
+
+
+def is_blank(value: Any) -> bool:
+    """``None``, an empty string, list or dict. ``False`` and ``0`` are real values."""
+    return value is None or (isinstance(value, (str, list, dict)) and not value)
+
+
+def merge_record(primary: Mapping[str, Any], fallback: Mapping[str, Any]) -> dict[str, Any]:
+    """``primary`` with its blank fields filled in from ``fallback``."""
+    merged = dict(fallback)
+    for key, value in primary.items():
+        if not is_blank(value) or key not in merged:
+            merged[key] = value
+    return merged
 
 
 @dataclass
@@ -92,21 +106,28 @@ class Store:
         self.close()
 
     # -- records ---------------------------------------------------------------
-    def upsert(self, source: str, records: Iterable[dict[str, Any]]) -> UpsertResult:
+    def upsert(
+        self, source: str, records: Iterable[Mapping[str, Any]], merge: bool = False
+    ) -> UpsertResult:
         """Insert new records, update changed ones, and count unchanged ones.
 
         Each record must have an ``id`` key; ``occurred_at`` is optional and indexed.
+        With ``merge=True`` a blank field in an incoming record (``None``, ``""``, ``[]``)
+        keeps the stored value instead of erasing it. Sources whose feeds show the same
+        item with more or less detail over time use this.
         """
         result = UpsertResult()
         now = utcnow()
         with self.conn:
             for record in records:
                 record_id = str(record["id"])
-                digest = content_hash(record)
                 row = self.conn.execute(
-                    "SELECT content_hash FROM records WHERE source=? AND record_id=?",
+                    "SELECT content_hash, payload FROM records WHERE source=? AND record_id=?",
                     (source, record_id),
                 ).fetchone()
+                if merge and row is not None:
+                    record = merge_record(record, json.loads(row["payload"]))
+                digest = content_hash(record)
                 payload = json.dumps(record, ensure_ascii=False, sort_keys=True)
                 if row is None:
                     self.conn.execute(

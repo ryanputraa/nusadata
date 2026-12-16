@@ -74,7 +74,7 @@ def run_source(source: Source, store: Store, client: PoliteClient) -> RunSummary
     client.validator_cache = pending
     try:
         collected = source.collect(client, cursor=cursor)
-        upserted = store.upsert(source.name, collected.records)
+        upserted = store.upsert(source.name, collected.records, merge=source.merge_updates)
         if collected.cursor != cursor:
             store.set_cursor(state_key, collected.cursor)
         if pending is not None:

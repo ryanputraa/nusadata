@@ -31,6 +31,8 @@ class Source(ABC):
     attribution: ClassVar[str] = ""
     #: Minimum seconds between requests per host this source talks to.
     host_intervals: ClassVar[dict[str, float]] = {}
+    #: When True, a blank field in a new record keeps the stored value (see Store.upsert).
+    merge_updates: ClassVar[bool] = False
 
     def __init__(self, **options: Any) -> None:
         self.options = options

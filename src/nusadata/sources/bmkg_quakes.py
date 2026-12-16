@@ -11,6 +11,7 @@ from datetime import UTC, datetime
 from typing import Any, ClassVar
 
 from ..http import PoliteClient
+from ..store import merge_record
 from .base import CollectResult, Source
 
 BASE = "https://data.bmkg.go.id/DataMKG/TEWS"
@@ -129,6 +130,10 @@ class BmkgQuakes(Source):
     homepage = "https://data.bmkg.go.id/gempabumi"
     attribution = "Sumber data: BMKG (Badan Meteorologi, Klimatologi, dan Geofisika)"
     host_intervals: ClassVar[dict[str, float]] = {"data.bmkg.go.id": 1.0}
+    # The feeds show the same quake with different detail (only the felt feed lists where
+    # it was felt, only the latest feed has a shakemap) and events age out of each feed,
+    # so a blank field never erases what an earlier run stored.
+    merge_updates = True
 
     def collect(self, client: PoliteClient, cursor: str | None = None) -> CollectResult:
         feeds = self.options.get("feeds") or list(FEEDS)
@@ -147,10 +152,9 @@ class BmkgQuakes(Source):
                 if record is None:
                     continue
                 existing = merged.get(record["id"])
-                if existing is None:
-                    merged[record["id"]] = record
-                elif record["felt"] and not existing["felt"]:
-                    existing["felt"] = record["felt"]
+                if existing is not None:
+                    record = merge_record(existing, record)
+                merged[record["id"]] = record
         result.records = sorted(merged.values(), key=lambda r: r["occurred_at"], reverse=True)
         if result.records:
             newest = result.records[0]["occurred_at"]

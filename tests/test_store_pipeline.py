@@ -114,3 +114,30 @@ def test_failed_run_does_not_keep_etags_for_unsaved_data(server, store):
     assert again.not_modified == 1
     assert store.count("bmkg-quakes") == 3
     client.close()
+
+
+def _serve_quakes(server):
+    for name in ("autogempa", "gempaterkini", "gempadirasakan"):
+        server.json(f"/DataMKG/TEWS/{name}.json", load(f"{name}.json"))
+
+
+def test_quake_details_survive_when_an_event_leaves_a_feed(server, client, store):
+    _serve_quakes(server)
+    run_source(get_source("bmkg-quakes"), store, client)
+    # Later the Papua quake is only in the M5+ feed: it has aged out of the felt feed.
+    summary = run_source(get_source("bmkg-quakes", feeds=["recent_m5"]), store, client)
+    assert summary.result.updated == 0
+    assert summary.result.unchanged == 2
+    papua = next(r for r in store.iter_records("bmkg-quakes") if r["longitude"] == 138.44)
+    assert papua["felt"] == [{"mmi": "III", "places": "Sarmi, Jayapura"}]
+    latest = next(store.iter_records("bmkg-quakes", limit=1))
+    assert latest["shakemap_url"].endswith(".mmi.jpg")
+
+
+def test_upsert_merge_fills_gaps_but_takes_new_values(store):
+    store.upsert("s", [{"id": 1, "a": "x", "b": [1], "c": True}])
+    result = store.upsert("s", [{"id": 1, "a": "", "b": [], "c": False}], merge=True)
+    assert result.updated == 1
+    assert next(store.iter_records("s")) == {"id": 1, "a": "x", "b": [1], "c": False}
+    result = store.upsert("s", [{"id": 1, "a": None}], merge=True)
+    assert result.unchanged == 1

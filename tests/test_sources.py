@@ -155,3 +155,11 @@ def test_ckan_error_payload(server, client):
 def test_ckan_unknown_portal():
     with pytest.raises(ValueError):
         get_source("ckan", portal="atlantis")
+
+
+def test_quake_fields_merge_whatever_the_feed_order(server, client):
+    serve_bmkg(server)
+    result = get_source("bmkg-quakes", feeds=["felt", "recent_m5"]).collect(client)
+    papua = next(r for r in result.records if r["longitude"] == 138.44)
+    assert papua["tsunami_potential"] is False  # from the M5+ feed, not lost to the felt feed
+    assert papua["felt"] == [{"mmi": "III", "places": "Sarmi, Jayapura"}]
