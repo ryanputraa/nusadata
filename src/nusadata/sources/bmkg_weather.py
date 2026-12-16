@@ -12,8 +12,9 @@ from __future__ import annotations
 
 import re
 from datetime import UTC, datetime
-from typing import Any, ClassVar, TypedDict
+from typing import Any, ClassVar
 
+from .._typing import TypedDict
 from ..http import HttpClient
 from ..timezones import IANA_TO_ZONE, ZONES, to_utc_iso, zone_for_offset
 from .base import CollectResult, Source

@@ -22,8 +22,9 @@ import json
 import logging
 import re
 from datetime import datetime
-from typing import Any, TypedDict
+from typing import Any
 
+from .._typing import TypedDict
 from ..http import FetchError, HttpClient
 from ..timezones import to_utc_iso
 from .base import CollectResult, Source

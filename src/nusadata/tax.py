@@ -30,8 +30,9 @@ from __future__ import annotations
 
 import re
 from decimal import ROUND_HALF_UP, Decimal
-from typing import Literal, TypedDict
+from typing import Literal
 
+from ._typing import TypedDict
 from .rupiah import Amount, format_rupiah, terbilang_rupiah, to_decimal
 
 TaxMode = Literal["ppn", "ppn_full", "none"]

@@ -12,8 +12,9 @@ from __future__ import annotations
 
 import re
 from datetime import datetime
-from typing import Any, ClassVar, TypedDict, cast
+from typing import Any, ClassVar, cast
 
+from .._typing import TypedDict
 from ..http import HttpClient
 from ..store import merge_record
 from ..timezones import parse_local, to_utc_iso, zone_for_offset
