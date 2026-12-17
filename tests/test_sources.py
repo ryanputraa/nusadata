@@ -284,6 +284,14 @@ def test_weather_slot_times():
     utc, zone = slot_times({"utc_datetime": "2026-12-12T06:00:00Z"}, "Asia/Tokyo")
     assert (utc.isoformat(), zone) == ("2026-12-12T06:00:00+00:00", None)
     assert slot_times({"local_datetime": "2026-12-12 14:00:00"}, None) == (None, None)
+    # only a local time that carries its offset: the offset gives the instant and zone
+    utc, zone = slot_times({"local_datetime": "2026-12-12 13:00:00+07:00"}, "Asia/Jayapura")
+    assert (utc.isoformat(), zone) == ("2026-12-12T06:00:00+00:00", "WIB")
+    utc, zone = slot_times(
+        {"utc_datetime": "2026-12-12 06:00:00", "local_datetime": "2026-12-12T14:00:00+08:00"},
+        None,
+    )
+    assert (utc.isoformat(), zone) == ("2026-12-12T06:00:00+00:00", "WITA")
     assert slot_times({"utc_datetime": "tomorrow"}, "Asia/Jakarta") == (None, "WIB")
 
 

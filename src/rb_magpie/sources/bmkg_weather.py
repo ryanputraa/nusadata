@@ -50,15 +50,20 @@ class WeatherRecord(TypedDict):
     analysis_date: str | None
 
 
-def _naive(value: Any) -> datetime | None:
-    """``"2026-12-12 06:00:00"`` -> naive datetime (BMKG sends these without an offset)."""
+def _parse(value: Any) -> datetime | None:
+    """``"2026-12-12 06:00:00"`` -> datetime, aware only if the text has an offset."""
     if not value:
         return None
     try:
-        parsed = datetime.fromisoformat(str(value).strip().replace(" ", "T"))
+        return datetime.fromisoformat(str(value).strip().replace(" ", "T"))
     except ValueError:
         return None
-    return parsed.astimezone(UTC).replace(tzinfo=None) if parsed.tzinfo else parsed
+
+
+def _naive(value: Any) -> datetime | None:
+    """``"2026-12-12 06:00:00"`` -> naive UTC datetime (BMKG sends these without an offset)."""
+    parsed = _parse(value)
+    return parsed.astimezone(UTC).replace(tzinfo=None) if parsed and parsed.tzinfo else parsed
 
 
 def slot_times(slot: dict[str, Any], timezone_name: Any) -> tuple[datetime | None, str | None]:
@@ -69,7 +74,11 @@ def slot_times(slot: dict[str, Any], timezone_name: Any) -> tuple[datetime | Non
     converted to UTC with that zone.
     """
     utc = _naive(slot.get("utc_datetime"))
-    local = _naive(slot.get("local_datetime"))
+    local = _parse(slot.get("local_datetime"))
+    if local is not None and local.tzinfo is not None:
+        # A local time with its offset fixes the instant; keep its wall-clock reading.
+        utc = utc or local.astimezone(UTC).replace(tzinfo=None)
+        local = local.replace(tzinfo=None)
     zone = zone_for_offset(local - utc) if utc and local else None
     zone = zone or IANA_TO_ZONE.get(str(timezone_name or ""))
     if utc is None and local is not None and zone is not None:

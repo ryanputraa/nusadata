@@ -28,6 +28,8 @@ All notable changes to this project are written down here. The format follows
   and `magpie ppn` report them with exit code 2 instead of a traceback.
 - A run stopped with Ctrl+C is recorded as an `interrupted` error instead of staying
   `running` in `magpie status` for good.
+- A forecast slot whose only time is a local time written with its UTC offset is no
+  longer shifted by that offset when it is converted to UTC.
 
 ## [0.1.0] - 2026-12-16
 
