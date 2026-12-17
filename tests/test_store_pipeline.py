@@ -4,6 +4,7 @@ import io
 import json
 
 import httpx
+import pytest
 from conftest import load
 
 from rb_magpie.export import to_csv_string, to_geojson, write_geojson, write_jsonl
@@ -49,6 +50,19 @@ def test_pipeline_records_errors(server, client, store):
     assert summary.status == "error"
     assert store.recent_runs()[0]["status"] == "error"
     assert "error" in summary.line()
+
+
+def test_interrupted_run_is_not_left_running(server, client, store):
+    def interrupt(request: httpx.Request) -> httpx.Response:
+        raise KeyboardInterrupt
+
+    server.route("/DataMKG/TEWS/autogempa.json", interrupt)
+    with pytest.raises(KeyboardInterrupt):
+        run_source(get_source("bmkg-quakes", feeds=["latest"]), store, client)
+    run = store.recent_runs()[0]
+    assert (run["status"], run["error"]) == ("error", "interrupted")
+    assert run["finished_at"] is not None
+    assert client.validator_cache is None  # the client is handed back unchanged
 
 
 def test_ckan_cursor_is_per_portal(server, client, store):

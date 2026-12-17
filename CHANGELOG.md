@@ -26,6 +26,8 @@ All notable changes to this project are written down here. The format follows
   from `terbilang`, `terbilang_rupiah`, `format_rupiah` and `calculate_ppn`, as
   documented, instead of `decimal.InvalidOperation` or `Overflow`; `magpie terbilang`
   and `magpie ppn` report them with exit code 2 instead of a traceback.
+- A run stopped with Ctrl+C is recorded as an `interrupted` error instead of staying
+  `running` in `magpie status` for good.
 
 ## [0.1.0] - 2026-12-16
 

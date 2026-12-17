@@ -83,6 +83,9 @@ def run_source(source: Source, store: Store, client: PoliteClient) -> RunSummary
         store.finish_run(run_id, UpsertResult(), status="error", error=str(exc))
         log.debug("run failed for %s", source.name, exc_info=True)
         return RunSummary(source.name, "error", UpsertResult(), error=str(exc))
+    except BaseException:  # Ctrl+C: close the run so status doesn't show it running forever
+        store.finish_run(run_id, UpsertResult(), status="error", error="interrupted")
+        raise
     finally:
         client.validator_cache = backing
     store.finish_run(
