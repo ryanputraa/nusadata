@@ -33,7 +33,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from typing import Literal
 
 from ._typing import TypedDict
-from .rupiah import Amount, format_rupiah, terbilang_rupiah, to_decimal
+from .rupiah import MAX_AMOUNT, Amount, format_rupiah, terbilang_rupiah, to_decimal
 
 TaxMode = Literal["ppn", "ppn_full", "none"]
 PPN_RATE = Decimal("0.12")
@@ -97,6 +97,8 @@ def calculate_ppn(
     value = to_decimal(amount)
     if value < 0:
         raise ValueError("amount can't be negative")
+    if value > MAX_AMOUNT:  # the total must still fit in words
+        raise ValueError(f"amount is too large; the limit is {format_rupiah(MAX_AMOUNT)}")
     note = None
     price = value
     if includes_tax and mode != "none":

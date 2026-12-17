@@ -36,6 +36,7 @@ _DIGITS = ("nol", *_UNITS[1:10])
 _SCALES = ((10**12, "triliun"), (10**9, "miliar"), (10**6, "juta"), (10**3, "ribu"))
 #: The largest whole number written in words: just under 1,000 triliun (10^15).
 MAX_AMOUNT = 10**15 - 1
+_TOO_LARGE = "number is too large (the limit is just under 1.000 triliun)"
 _CENT = Decimal("0.01")
 
 
@@ -84,7 +85,7 @@ def terbilang_int(n: int) -> str:
     if n == 0:
         return "nol"
     if n > MAX_AMOUNT:
-        raise ValueError("number is too large (the limit is just under 1.000 triliun)")
+        raise ValueError(_TOO_LARGE)
     words: list[str] = []
     for value, name in _SCALES:
         count, n = divmod(n, value)
@@ -105,6 +106,8 @@ def terbilang(value: Amount) -> str:
     Trailing zeros after the decimal point are not read (``"2.50"`` is ``"dua koma lima"``).
     """
     number = to_decimal(value)
+    if number.copy_abs() >= MAX_AMOUNT + 1:  # before abs() and int(), which can overflow
+        raise ValueError(_TOO_LARGE)
     sign = "minus " if number < 0 else ""
     number = abs(number)
     whole = int(number)
@@ -115,12 +118,20 @@ def terbilang(value: Amount) -> str:
     return text
 
 
+def _to_sen(amount: Amount) -> Decimal:
+    """An amount rounded to the sen, half up; ``ValueError`` when it has too many digits."""
+    try:
+        return to_decimal(amount).quantize(_CENT, rounding=ROUND_HALF_UP)
+    except InvalidOperation:
+        raise ValueError(f"amount is too large: {amount!r}") from None
+
+
 def terbilang_rupiah(amount: Amount) -> str:
     """A rupiah amount in words, rounded to the sen (half up), as written on receipts.
 
     ``1250000.5`` -> ``"satu juta dua ratus lima puluh ribu rupiah lima puluh sen"``.
     """
-    value = to_decimal(amount).quantize(_CENT, rounding=ROUND_HALF_UP)
+    value = _to_sen(amount)
     negative = value < 0
     value = abs(value)
     whole = int(value)
@@ -136,7 +147,7 @@ def format_rupiah(amount: Amount) -> str:
 
     Sen are shown only when the amount has them. Rounds to the sen, half up.
     """
-    value = to_decimal(amount).quantize(_CENT, rounding=ROUND_HALF_UP)
+    value = _to_sen(amount)
     whole = int(abs(value))
     cents = int((abs(value) - whole) * 100)
     text = f"{whole:,}".replace(",", ".")

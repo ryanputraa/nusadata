@@ -228,6 +228,8 @@ def test_terbilang_command(capsys):
     assert capsys.readouterr().out == "minus tiga koma nol lima\n"
     assert main(["terbilang", "lots"]) == 2
     assert "not a number" in capsys.readouterr().err
+    assert main(["terbilang", "1e30", "--rupiah"]) == 2
+    assert "too large" in capsys.readouterr().err
 
 
 def test_ppn_command(capsys):
@@ -239,6 +241,8 @@ def test_ppn_command(capsys):
     assert "closest total is Rp 106" in capsys.readouterr().out
     assert main(["ppn", "1110000", "--includes-tax", "--json"]) == 0
     assert json.loads(capsys.readouterr().out)["price"] == "1000000"
+    assert main(["ppn", "1e30"]) == 2
+    assert "too large" in capsys.readouterr().err
 
 
 def test_npwp_command(capsys):

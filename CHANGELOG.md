@@ -22,6 +22,10 @@ All notable changes to this project are written down here. The format follows
   could stop the walk early at Kalimantan Timur's newest date. A custom portal is now
   named after its address (`opendata.jabarprov.go.id`), or after the preset whose URL
   it is.
+- Amounts too large to round or write in words (such as `1e30`) raise `ValueError`
+  from `terbilang`, `terbilang_rupiah`, `format_rupiah` and `calculate_ppn`, as
+  documented, instead of `decimal.InvalidOperation` or `Overflow`; `magpie terbilang`
+  and `magpie ppn` report them with exit code 2 instead of a traceback.
 
 ## [0.1.0] - 2026-12-16
 

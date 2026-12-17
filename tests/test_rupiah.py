@@ -112,6 +112,18 @@ def test_bad_amounts_are_value_errors(bad):
         terbilang_rupiah(bad)
 
 
+@pytest.mark.parametrize("huge", ["1e30", "-1e30", "1e999999999", Decimal("9" * 40)])
+def test_amounts_too_large_to_write_are_value_errors(huge):
+    # not decimal.InvalidOperation or Overflow, which callers don't expect
+    with pytest.raises(ValueError, match="too large"):
+        terbilang(huge)
+    with pytest.raises(ValueError, match="too large"):
+        terbilang_rupiah(huge)
+    with pytest.raises(ValueError, match="too large"):
+        format_rupiah(huge)
+    assert terbilang(Decimal(MAX_AMOUNT) + Decimal("0.5")).endswith("sembilan koma lima")
+
+
 def test_format_rupiah():
     assert format_rupiah(0) == "Rp 0"
     assert format_rupiah(1_110_000) == "Rp 1.110.000"

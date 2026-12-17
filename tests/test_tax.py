@@ -63,6 +63,11 @@ def test_ppn_rejects_bad_input():
         calculate_ppn("NaN")
     with pytest.raises(ValueError):
         calculate_ppn(True)
+    for huge in ("1e30", "1e999999999"):
+        with pytest.raises(ValueError, match="too large"):
+            calculate_ppn(huge)
+        with pytest.raises(ValueError, match="too large"):
+            calculate_ppn(huge, "ppn_full", includes_tax=True)
 
 
 def test_npwp_15_digits():
