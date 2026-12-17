@@ -164,7 +164,7 @@ Options for `collect` and `watch`:
 | `--feed latest\|recent_m5\|felt` | `bmkg-quakes` | Only these feeds (repeatable; default all three). |
 | `--adm4 CODE` | `bmkg-weather` | Village code such as `31.71.03.1001` (repeatable, required). |
 | `--portal NAME` | `ckan` | A preset portal (default `kaltim`). |
-| `--base-url URL` | `ckan` | Any other CKAN portal. |
+| `--base-url URL` | `ckan` | Any other CKAN portal (named after its host unless `--portal` is given). |
 | `--query Q` | `ckan` | Solr query (default `*:*`). |
 | `--rows N`, `--max-pages N` | `ckan` | Page size (default 100) and pages per run (default 50). |
 | `--user-agent UA` | all | Identify yourself to publishers. |

@@ -23,6 +23,7 @@ import logging
 import re
 from datetime import datetime
 from typing import Any
+from urllib.parse import urlsplit
 
 from .._typing import TypedDict
 from ..http import FetchError, HttpClient
@@ -180,16 +181,22 @@ class CkanCatalog(Source):
 
     def __init__(self, **options: Any) -> None:
         super().__init__(**options)
-        portal = options.get("portal") or "kaltim"
-        base_url = options.get("base_url") or PORTALS.get(portal)
+        portal = options.get("portal") or (None if options.get("base_url") else "kaltim")
+        base_url = options.get("base_url") or PORTALS.get(str(portal))
         if not base_url:
             raise ValueError(
                 f"unknown portal {portal!r}; pass --base-url or one of: {', '.join(PORTALS)}"
             )
         if not str(base_url).startswith(("https://", "http://")):
             raise ValueError(f"base URL must start with https:// or http://, got {base_url!r}")
-        self.portal = str(portal)
         self.base_url = str(base_url).rstrip("/")
+        if portal is None:
+            # Name a custom portal after its address (or the preset it matches), so its
+            # record ids and cursor never mix with another portal's.
+            presets = {url: name for name, url in PORTALS.items()}
+            parts = urlsplit(self.base_url)
+            portal = presets.get(self.base_url) or parts.netloc.lower() + parts.path
+        self.portal = str(portal)
         self.rows = int(options.get("rows") or 100)
         self.max_pages = int(options.get("max_pages") or 50)
         self.query = options.get("query") or "*:*"

@@ -15,6 +15,14 @@ All notable changes to this project are written down here. The format follows
   The default database is `magpie.db`, the User-Agent starts with `magpie/` and the MCP
   server introduces itself to clients as `magpie`.
 
+### Fixed
+
+- `collect ckan --base-url URL` without `--portal` no longer files the portal's
+  datasets and cursor under the `kaltim` preset, which mixed two portals' records and
+  could stop the walk early at Kalimantan Timur's newest date. A custom portal is now
+  named after its address (`opendata.jabarprov.go.id`), or after the preset whose URL
+  it is.
+
 ## [0.1.0] - 2026-12-16
 
 First public release.

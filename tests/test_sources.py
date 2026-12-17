@@ -421,3 +421,18 @@ def test_ckan_rejects_bad_settings():
         get_source("ckan", base_url="data.example.go.id")
     with pytest.raises(ValueError, match="at least 1"):
         get_source("ckan", portal="kaltim", rows=-5)
+
+
+def test_ckan_base_url_without_portal_is_named_after_its_host(server, client):
+    """A custom portal must not borrow the kaltim preset's record ids and cursor."""
+    from rb_magpie.pipeline import _state_key
+
+    server.route("/api/3/action/package_search", ckan_handler([ckan_package(1, "x")], []))
+    source = get_source("ckan", base_url="https://opendata.jabarprov.go.id/")
+    assert source.portal == "opendata.jabarprov.go.id"
+    assert _state_key(source) != _state_key(get_source("ckan", portal="kaltim"))
+    record = source.collect(client).records[0]
+    assert (record["id"], record["portal"]) == ("opendata.jabarprov.go.id:pkg-1", source.portal)
+    # a preset's own URL keeps the preset's name, so its records and cursor are shared
+    assert get_source("ckan", base_url="https://data.acehprov.go.id").portal == "aceh"
+    assert get_source("ckan", portal="mine", base_url="https://x.example").portal == "mine"
