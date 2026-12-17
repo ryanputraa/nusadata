@@ -12,12 +12,12 @@ pytest.importorskip("mcp")
 
 from mcp import Client, StdioServerParameters
 
-import nusadata
-from nusadata import cli, mcp_server
-from nusadata.cache import CachingClient
-from nusadata.http import FetchError
-from nusadata.mcp_server import build_server, clip, configured_portals, describe
-from nusadata.store import Store
+import rb_magpie
+from rb_magpie import cli, mcp_server
+from rb_magpie.cache import CachingClient
+from rb_magpie.http import FetchError
+from rb_magpie.mcp_server import build_server, clip, configured_portals, describe
+from rb_magpie.store import Store
 
 NOW = datetime(2026, 12, 12, 7, 30, tzinfo=UTC)
 TEWS = "/DataMKG/TEWS/"
@@ -188,7 +188,7 @@ async def test_list_portals(web, client):
 
 
 def test_operators_can_add_portals():
-    env = {"NUSADATA_CKAN_PORTALS": "jabar=https://opendata.jabarprov.go.id/, bad=http://x"}
+    env = {"MAGPIE_CKAN_PORTALS": "jabar=https://opendata.jabarprov.go.id/, bad=http://x"}
     portals = configured_portals(["solo=https://data.surakarta.go.id"], env=env)
     assert portals["jabar"] == "https://opendata.jabarprov.go.id"
     assert portals["solo"] == "https://data.surakarta.go.id"
@@ -271,7 +271,7 @@ async def test_collected_records_reads_the_local_database(tmp_path, client):
 
     missing = build_server(CachingClient(client), db=tmp_path / "missing.db")
     r = await call(missing, "collected_records", {"source": "ckan"})
-    assert r.is_error and "nusadata collect ckan" in r.content[0].text
+    assert r.is_error and "magpie collect ckan" in r.content[0].text
 
 
 def test_default_client_is_cached_and_paced():
@@ -310,7 +310,7 @@ def fake_run(monkeypatch):
 
 def test_cli_mcp_command_starts_the_server(fake_run, tmp_path, monkeypatch):
     built, fake = fake_run
-    monkeypatch.setenv("NUSADATA_CKAN_PORTALS", "")
+    monkeypatch.setenv("MAGPIE_CKAN_PORTALS", "")
     db = str(tmp_path / "x.db")
     assert (
         cli.main(["--db", db, "mcp", "--ckan-portal", "jabar=https://opendata.jabarprov.go.id"])
@@ -333,27 +333,27 @@ def test_bad_portal_options_are_usage_errors(fake_run, capsys):
 
 
 def test_cli_mcp_explains_the_missing_extra(monkeypatch, capsys):
-    monkeypatch.delitem(sys.modules, "nusadata.mcp_server")
-    monkeypatch.delattr(nusadata, "mcp_server")
+    monkeypatch.delitem(sys.modules, "rb_magpie.mcp_server")
+    monkeypatch.delattr(rb_magpie, "mcp_server")
     for name in list(sys.modules):
         if name == "mcp" or name.startswith("mcp."):
             monkeypatch.setitem(sys.modules, name, None)
     assert cli.main(["mcp"]) == 1
-    assert 'pip install "nusadata[mcp]"' in capsys.readouterr().err
+    assert 'pip install "rb-magpie[mcp]"' in capsys.readouterr().err
 
 
 def test_cli_mcp_does_not_hide_other_import_errors(monkeypatch):
-    monkeypatch.delitem(sys.modules, "nusadata.mcp_server")
-    monkeypatch.delattr(nusadata, "mcp_server")
-    monkeypatch.setitem(sys.modules, "nusadata.cache", None)
+    monkeypatch.delitem(sys.modules, "rb_magpie.mcp_server")
+    monkeypatch.delattr(rb_magpie, "mcp_server")
+    monkeypatch.setitem(sys.modules, "rb_magpie.cache", None)
     with pytest.raises(ImportError):
         cli.cmd_mcp(argparse.Namespace())
 
 
 @pytest.mark.parametrize(
     "args",
-    [["-m", "nusadata.mcp_server"], ["-m", "nusadata", "mcp"]],
-    ids=["nusadata-mcp", "nusadata mcp"],
+    [["-m", "rb_magpie.mcp_server"], ["-m", "rb_magpie", "mcp"]],
+    ids=["magpie-mcp", "magpie mcp"],
 )
 async def test_runs_over_stdio(args, tmp_path):
     params = StdioServerParameters(

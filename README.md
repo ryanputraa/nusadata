@@ -1,8 +1,8 @@
-# nusadata
+# Magpie
 
-[![ci](https://github.com/ryanputraa/nusadata/actions/workflows/ci.yml/badge.svg)](https://github.com/ryanputraa/nusadata/actions/workflows/ci.yml)
+[![ci](https://github.com/ryanputraa/rb-magpie/actions/workflows/ci.yml/badge.svg)](https://github.com/ryanputraa/rb-magpie/actions/workflows/ci.yml)
 
-Polite, incremental collectors for Indonesian open data: BMKG earthquakes and village
+Polite, incremental collectors for Indonesian public open data: BMKG earthquakes and village
 forecasts, and the dataset catalogues of CKAN open-data portals. Records land in SQLite
 and export to CSV, JSON Lines or GeoJSON. The same package carries offline helpers for
 everyday Indonesian paperwork (terbilang, PPN, NPWP checks) and an optional
@@ -14,7 +14,7 @@ before it touches a host, paces itself per host, backs off when a server says it
 uses `ETag` / `Last-Modified` so unchanged feeds are not downloaded twice, and keeps a
 cursor so each run only picks up what is new.
 
-> **Ringkasan.** nusadata mengumpulkan data terbuka Indonesia (gempa bumi dan prakiraan
+> **Ringkasan.** Magpie mengumpulkan data terbuka Indonesia (gempa bumi dan prakiraan
 > cuaca BMKG, serta katalog dataset portal CKAN seperti Satu Data) secara sopan dan
 > bertahap ke SQLite, lalu mengekspornya ke CSV, JSON Lines atau GeoJSON. Ada juga
 > perintah luring untuk terbilang, PPN (aturan 2025) dan cek format NPWP, serta server
@@ -53,7 +53,7 @@ The CKAN source has presets for three portals; any other CKAN portal works with
 
 **Terms and attribution.** BMKG publishes these feeds for public use and asks that
 whoever uses them credit BMKG as the source and show that credit in their application.
-`nusadata collect` prints the line, and every MCP result built on BMKG data carries it in
+`magpie collect` prints the line, and every MCP result built on BMKG data carries it in
 an `attribution` field:
 
 ```text
@@ -64,19 +64,23 @@ BMKG's forecast page also sets an access limit of 60 requests per minute per IP,
 weather source keeps to one request every 1.1 seconds. The CKAN source collects catalogue
 metadata only; each dataset carries its own licence, which you should check before
 reusing its files. Read the publishers' pages linked above for their current terms;
-nusadata does not change them.
+Magpie does not change them.
 
 ## Install
 
-nusadata needs Python 3.11 or newer. It is not on PyPI; install it from GitHub:
+Magpie needs Python 3.11 or newer. It is not on PyPI; install it from GitHub:
 
 ```bash
-pip install "nusadata @ git+https://github.com/ryanputraa/nusadata"          # collectors, CLI
-pip install "nusadata[mcp] @ git+https://github.com/ryanputraa/nusadata"     # plus the MCP server
+pip install "rb-magpie @ git+https://github.com/ryanputraa/rb-magpie"          # collectors, CLI
+pip install "rb-magpie[mcp] @ git+https://github.com/ryanputraa/rb-magpie"     # plus the MCP server
 ```
 
-Each [GitHub release](https://github.com/ryanputraa/nusadata/releases) also has a wheel
-you can install directly (`pip install "nusadata-0.1.0-py3-none-any.whl[mcp]"`).
+Each [GitHub release](https://github.com/ryanputraa/rb-magpie/releases) also has a wheel
+you can install directly (`pip install "rb_magpie-0.1.0-py3-none-any.whl[mcp]"`).
+
+The distribution is called `rb-magpie`, because `magpie` was already taken on PyPI. It
+installs the `magpie` command (and `magpie-mcp` with the `mcp` extra), and the Python
+package imports as `rb_magpie`.
 
 The core package depends only on `httpx` (and `typing_extensions` on Python 3.11). The
 `mcp` extra adds the [MCP Python SDK](https://github.com/modelcontextprotocol/python-sdk).
@@ -86,11 +90,11 @@ The core package depends only on `httpx` (and `typing_extensions` on Python 3.11
 Against the live services:
 
 ```bash
-nusadata collect bmkg-quakes                         # all three earthquake feeds
-nusadata collect bmkg-weather --adm4 31.71.03.1001   # Gunung Sahari Selatan, Jakarta
-nusadata collect ckan --portal kaltim --query penduduk
-nusadata status
-nusadata export bmkg-quakes --format geojson -o quakes.geojson
+magpie collect bmkg-quakes                         # all three earthquake feeds
+magpie collect bmkg-weather --adm4 31.71.03.1001   # Gunung Sahari Selatan, Jakarta
+magpie collect ckan --portal kaltim --query penduduk
+magpie status
+magpie export bmkg-quakes --format geojson -o quakes.geojson
 ```
 
 To see the whole pipeline without touching any server, run the offline demo from a
@@ -122,7 +126,7 @@ database with `--db demo.db` and the rest of the CLI works on it:
 
 ```console
 $ python examples/offline_demo.py --db demo.db > /dev/null
-$ nusadata --db demo.db status
+$ magpie --db demo.db status
 source            records  last seen
 bmkg-quakes             3  2026-12-16T20:31:25+00:00
 bmkg-weather            3  2026-12-16T20:31:23+00:00
@@ -137,21 +141,21 @@ recent runs:
 
 ## CLI reference
 
-`--db PATH` (default `$NUSADATA_DB`, else `nusadata.db`) and `-v` (log HTTP activity)
+`--db PATH` (default `$MAGPIE_DB`, else `magpie.db`) and `-v` (log HTTP activity)
 work before or after any command. Bad options exit with code 2 before anything is
 fetched; a failed run exits with 1 and is recorded with its error in `status`.
 
 | Command | What it does |
 | --- | --- |
-| `nusadata sources` | List the sources with their homepage and attribution. |
-| `nusadata collect SOURCE [options]` | Fetch once and store. |
-| `nusadata watch SOURCE --every 5m [--times N]` | Collect on a schedule (minimum 60 s, with ±10% jitter). |
-| `nusadata export SOURCE [--format csv\|jsonl\|geojson] [--since T] [--until T] [--limit N] [-o FILE]` | Write stored records, newest first. |
-| `nusadata status [--runs N]` | Record counts and recent runs. |
-| `nusadata terbilang NUMBER [--rupiah]` | A number in Indonesian words. |
-| `nusadata ppn AMOUNT [--mode ppn\|ppn_full\|none] [--includes-tax] [--json]` | PPN on a price. |
-| `nusadata npwp NUMBER [--json]` | Check an NPWP, NIK-as-NPWP or NITKU (format only). |
-| `nusadata mcp [--transport stdio\|streamable-http] [--host H] [--port P] [--ckan-portal NAME=URL]` | Run the MCP server. |
+| `magpie sources` | List the sources with their homepage and attribution. |
+| `magpie collect SOURCE [options]` | Fetch once and store. |
+| `magpie watch SOURCE --every 5m [--times N]` | Collect on a schedule (minimum 60 s, with ±10% jitter). |
+| `magpie export SOURCE [--format csv\|jsonl\|geojson] [--since T] [--until T] [--limit N] [-o FILE]` | Write stored records, newest first. |
+| `magpie status [--runs N]` | Record counts and recent runs. |
+| `magpie terbilang NUMBER [--rupiah]` | A number in Indonesian words. |
+| `magpie ppn AMOUNT [--mode ppn\|ppn_full\|none] [--includes-tax] [--json]` | PPN on a price. |
+| `magpie npwp NUMBER [--json]` | Check an NPWP, NIK-as-NPWP or NITKU (format only). |
+| `magpie mcp [--transport stdio\|streamable-http] [--host H] [--port P] [--ckan-portal NAME=URL]` | Run the MCP server. |
 
 Options for `collect` and `watch`:
 
@@ -213,12 +217,12 @@ Exports:
 ## Python API
 
 ```python
-from nusadata.http import PoliteClient
-from nusadata.pipeline import run_source
-from nusadata.sources import get_source
-from nusadata.store import Store
+from rb_magpie.http import PoliteClient
+from rb_magpie.pipeline import run_source
+from rb_magpie.sources import get_source
+from rb_magpie.store import Store
 
-with Store("nusadata.db") as store, PoliteClient(validator_cache=store) as client:
+with Store("magpie.db") as store, PoliteClient(validator_cache=store) as client:
     summary = run_source(get_source("bmkg-quakes"), store, client)
     print(summary.line())
     for quake in store.iter_records("bmkg-quakes", since="2026-12-01", limit=5):
@@ -228,9 +232,9 @@ with Store("nusadata.db") as store, PoliteClient(validator_cache=store) as clien
 Sources can also be used without a store:
 
 ```python
-from nusadata.http import PoliteClient
-from nusadata.sources.bmkg_weather import BmkgWeather
-from nusadata.sources.ckan import CkanCatalog
+from rb_magpie.http import PoliteClient
+from rb_magpie.sources.bmkg_weather import BmkgWeather
+from rb_magpie.sources.ckan import CkanCatalog
 
 with PoliteClient() as client:
     forecast = BmkgWeather(adm4="31.71.03.1001").collect(client).records
@@ -240,8 +244,8 @@ with PoliteClient() as client:
 And the offline helpers are plain functions:
 
 ```python
-from nusadata.rupiah import format_rupiah, terbilang_rupiah
-from nusadata.tax import calculate_ppn, check_npwp
+from rb_magpie.rupiah import format_rupiah, terbilang_rupiah
+from rb_magpie.tax import calculate_ppn, check_npwp
 
 terbilang_rupiah(1250000)  # 'satu juta dua ratus lima puluh ribu rupiah'
 format_rupiah("1250000.5")  # 'Rp 1.250.000,50'
@@ -254,7 +258,7 @@ The package is typed (`py.typed`) and checked with `mypy --strict`. To add a sou
 
 ## MCP server
 
-With the `mcp` extra installed, `nusadata mcp` (or the `nusadata-mcp` command, which
+With the `mcp` extra installed, `magpie mcp` (or the `magpie-mcp` command, which
 takes the same options) runs an MCP server over stdio. Every tool is read-only and
 returns structured JSON with an output schema.
 
@@ -269,7 +273,7 @@ returns structured JSON with an output schema.
 | `rupiah_in_words` | Terbilang for a rupiah amount | offline |
 | `calculate_ppn` | PPN on a price, forwards or from a tax-inclusive total | offline |
 | `check_npwp` | NPWP, NIK-as-NPWP or NITKU format check and conversion | offline |
-| `collected_records` | Records stored by `nusadata collect` / `watch` in the database given by `--db` | local |
+| `collected_records` | Records stored by `magpie collect` / `watch` in the database given by `--db` | local |
 
 There is also an `earthquake_briefing` prompt that puts the earthquake tools together
 into a short briefing for an area.
@@ -280,22 +284,22 @@ your client's documentation for where it goes):
 ```json
 {
   "mcpServers": {
-    "nusadata": {
-      "command": "nusadata-mcp",
-      "args": ["--db", "/absolute/path/to/nusadata.db"]
+    "magpie": {
+      "command": "magpie-mcp",
+      "args": ["--db", "/absolute/path/to/magpie.db"]
     }
   }
 }
 ```
 
 Use an absolute `--db` path, since a client may start the server from any directory. If
-`nusadata-mcp` is not on the client's `PATH`, give the full path to it (for example the
+`magpie-mcp` is not on the client's `PATH`, give the full path to it (for example the
 `bin` directory of the virtual environment you installed into).
 
 To serve over HTTP instead (the MCP endpoint is then `http://HOST:PORT/mcp`):
 
 ```bash
-nusadata mcp --transport streamable-http --host 127.0.0.1 --port 8000
+magpie mcp --transport streamable-http --host 127.0.0.1 --port 8000
 ```
 
 The HTTP transport has no authentication of its own; keep it on localhost or put it
@@ -303,7 +307,7 @@ behind something that has.
 
 Only the listed CKAN portals can be searched, so a client can't point the server at an
 arbitrary address. Add portals with `--ckan-portal name=https://host` (repeatable) or
-`NUSADATA_CKAN_PORTALS="name=https://host,other=https://host2"`; only `https://` URLs
+`MAGPIE_CKAN_PORTALS="name=https://host,other=https://host2"`; only `https://` URLs
 are accepted.
 
 Remote tools fetch through the same `PoliteClient` as the collectors, behind an
@@ -354,11 +358,11 @@ These work offline, from the CLI, the Python API and the MCP server. They are
 calculators, not tax advice.
 
 ```console
-$ nusadata terbilang 1250000 --rupiah
+$ magpie terbilang 1250000 --rupiah
 satu juta dua ratus lima puluh ribu rupiah
-$ nusadata terbilang 2001.05
+$ magpie terbilang 2001.05
 dua ribu satu koma nol lima
-$ nusadata ppn 7500000
+$ magpie ppn 7500000
 price     Rp 7.500.000
 tax base  Rp 6.875.000
 PPN       Rp 825.000
@@ -366,7 +370,7 @@ total     Rp 8.325.000
           delapan juta tiga ratus dua puluh lima ribu rupiah
 
 PPN 12% of a tax base (DPP nilai lain) of 11/12 of the price under PMK 131/2024, i.e. 11% of the price. The rule for most goods and services since 1 January 2025.
-$ nusadata npwp 01.234.567.8-901.000
+$ magpie npwp 01.234.567.8-901.000
 valid format (npwp15)
 npwp16            0012345678901000
 npwp15_formatted  01.234.567.8-901.000
@@ -392,7 +396,7 @@ Old 15-digit format. For a company, government body or non-resident the 16-digit
 
 ## Being a good citizen
 
-- The default User-Agent names the project and links here. If you run nusadata at any
+- The default User-Agent names the project and links here. If you run Magpie at any
   scale, pass `--user-agent` with your own contact details.
 - `robots.txt` is read once per host, obeyed (including `Crawl-delay`) and re-read after
   a day. If it can't be read because the server errors or rate-limits, the host is left
@@ -420,12 +424,12 @@ Kemendagri's list of regions, `NN.NN.NN.NNNN`, which BMKG uses as-is. The foreca
 answers only for villages (desa/kelurahan), not districts or regencies.
 
 **How far back can I go?** BMKG's feeds hold only recent events (about 15 per feed) and
-a forecast covers three days. nusadata keeps everything it has seen, so history starts
+a forecast covers three days. Magpie keeps everything it has seen, so history starts
 when you start collecting; run `watch` (or a scheduler) to build it up.
 
 **What happens when a publisher changes its API?** Parsing is defensive: missing fields
 become `null`, malformed items are skipped, and a run that fails is recorded with its
-error in `nusadata status` instead of storing partial data. Portal addresses and
+error in `magpie status` instead of storing partial data. Portal addresses and
 response shapes do change; open an issue if a source breaks.
 
 **Does the CKAN source download the datasets?** No, only catalogue metadata (including
@@ -442,7 +446,7 @@ the live services answer on a given day is not something it checks.
 ## Development
 
 ```bash
-git clone https://github.com/ryanputraa/nusadata && cd nusadata
+git clone https://github.com/ryanputraa/rb-magpie && cd rb-magpie
 python -m venv .venv && . .venv/bin/activate
 pip install -e ".[dev]"
 pytest -q --cov          # offline: every HTTP call goes to a mock transport

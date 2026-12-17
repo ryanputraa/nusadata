@@ -5,8 +5,8 @@ import threading
 import httpx
 import pytest
 
-from nusadata.cache import CachingClient
-from nusadata.http import FetchError
+from rb_magpie.cache import CachingClient
+from rb_magpie.http import FetchError
 
 URL = "https://data.example.go.id/api/x.json"
 

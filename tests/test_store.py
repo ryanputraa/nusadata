@@ -4,7 +4,7 @@ import sqlite3
 
 import pytest
 
-from nusadata.store import SCHEMA_V1, SCHEMA_VERSION, Store, StoreError, UpsertResult, time_bound
+from rb_magpie.store import SCHEMA_V1, SCHEMA_VERSION, Store, StoreError, UpsertResult, time_bound
 
 
 def test_new_database_is_at_the_current_schema(tmp_path):
@@ -41,9 +41,9 @@ def test_newer_schema_is_refused(tmp_path):
     conn = sqlite3.connect(path)
     conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION + 1}")
     conn.close()
-    with pytest.raises(StoreError, match="upgrade nusadata"):
+    with pytest.raises(StoreError, match="upgrade Magpie"):
         Store(path)
-    with pytest.raises(StoreError, match="upgrade nusadata"):
+    with pytest.raises(StoreError, match="upgrade Magpie"):
         Store(path, readonly=True)
 
 
@@ -67,7 +67,7 @@ def test_not_a_database(tmp_path):
 
 
 def test_readonly(tmp_path):
-    with pytest.raises(StoreError, match="no nusadata database"):
+    with pytest.raises(StoreError, match="no Magpie database"):
         Store(tmp_path / "missing.db", readonly=True)
     assert not (tmp_path / "missing.db").exists()
 
@@ -82,7 +82,7 @@ def test_readonly(tmp_path):
     empty = tmp_path / "empty.db"
     sqlite3.connect(empty).close()
     empty.write_bytes(b"")  # a zero-byte file is a valid, empty SQLite database
-    with pytest.raises(StoreError, match="not a nusadata database"):
+    with pytest.raises(StoreError, match="not a Magpie database"):
         Store(empty, readonly=True)
 
 

@@ -7,9 +7,9 @@ from pathlib import Path
 import httpx
 import pytest
 
-from nusadata.http import PoliteClient
-from nusadata.ratelimit import HostRateLimiter
-from nusadata.store import Store
+from rb_magpie.http import PoliteClient
+from rb_magpie.ratelimit import HostRateLimiter
+from rb_magpie.store import Store
 
 FIXTURES = Path(__file__).parent / "fixtures"
 

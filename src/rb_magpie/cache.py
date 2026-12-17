@@ -8,7 +8,7 @@ the stored body when the server answers 304, so a repeated question costs the pu
 at most one small request per freshness window.
 
 Everything else (robots.txt, per-host spacing, retries, ``Retry-After``) is still done
-by the :class:`~nusadata.http.PoliteClient` underneath.
+by the :class:`~rb_magpie.http.PoliteClient` underneath.
 """
 
 from __future__ import annotations
@@ -43,7 +43,7 @@ class _Entry:
 
 
 class CachingClient:
-    """An :class:`~nusadata.http.HttpClient` with an in-memory, size-capped cache.
+    """An :class:`~rb_magpie.http.HttpClient` with an in-memory, size-capped cache.
 
     Thread-safe: requests to one host are made one at a time, so concurrent callers
     asking for the same URL share one fetch instead of racing to the publisher.

@@ -165,13 +165,13 @@ def cmd_export(args: argparse.Namespace) -> int:
 
 def cmd_status(args: argparse.Namespace) -> int:
     if not os.path.exists(args.db):
-        print(f"no database at {args.db} yet; run `nusadata collect bmkg-quakes` to start")
+        print(f"no database at {args.db} yet; run `magpie collect bmkg-quakes` to start")
         return 0
     with Store(args.db) as store:
         rows = store.sources()
         runs = store.recent_runs(args.runs)
         if not rows and not runs:
-            print("no data yet; run `nusadata collect bmkg-quakes` to start")
+            print("no data yet; run `magpie collect bmkg-quakes` to start")
             return 0
         print(f"{'source':16}{'records':>9}  last seen")
         for name, count, last in rows:
@@ -231,7 +231,7 @@ def cmd_npwp(args: argparse.Namespace) -> int:
 
 
 def add_server_arguments(parser: argparse.ArgumentParser) -> None:
-    """Options shared by ``nusadata mcp`` and ``nusadata-mcp``."""
+    """Options shared by ``magpie mcp`` and ``magpie-mcp``."""
     parser.add_argument(
         "--transport",
         choices=["stdio", "streamable-http"],
@@ -247,7 +247,7 @@ def add_server_arguments(parser: argparse.ArgumentParser) -> None:
         default=[],
         metavar="NAME=URL",
         help="add a CKAN portal clients may search, e.g. jabar=https://opendata.jabarprov.go.id "
-        "(repeatable; also $NUSADATA_CKAN_PORTALS)",
+        "(repeatable; also $MAGPIE_CKAN_PORTALS)",
     )
     parser.add_argument(
         "--user-agent", default=DEFAULT_USER_AGENT, help="identify yourself to publishers"
@@ -261,7 +261,7 @@ def cmd_mcp(args: argparse.Namespace) -> int:
         if (exc.name or "").partition(".")[0] not in {"mcp", "mcp_types", "pydantic"}:
             raise
         print(
-            'error: the MCP server needs the optional dependencies: pip install "nusadata[mcp]"',
+            'error: the MCP server needs the optional dependencies: pip install "rb-magpie[mcp]"',
             file=sys.stderr,
         )
         return 1
@@ -274,11 +274,11 @@ def _common(parser: argparse.ArgumentParser, *, top_level: bool) -> None:
     On subcommands the defaults are suppressed so a value given before the subcommand
     is not overwritten by the subcommand's default.
     """
-    db_default = os.environ.get("NUSADATA_DB", "nusadata.db")
+    db_default = os.environ.get("MAGPIE_DB", "magpie.db")
     parser.add_argument(
         "--db",
         default=db_default if top_level else argparse.SUPPRESS,
-        help="SQLite file (default: $NUSADATA_DB or nusadata.db)",
+        help="SQLite file (default: $MAGPIE_DB or magpie.db)",
     )
     parser.add_argument(
         "-v",
@@ -291,9 +291,9 @@ def _common(parser: argparse.ArgumentParser, *, top_level: bool) -> None:
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="nusadata", description="Polite, incremental collectors for Indonesian open data."
+        prog="magpie", description="Polite, incremental collectors for Indonesian open data."
     )
-    parser.add_argument("--version", action="version", version=f"nusadata {__version__}")
+    parser.add_argument("--version", action="version", version=f"magpie {__version__}")
     _common(parser, top_level=True)
     sub = parser.add_subparsers(dest="command", required=True, metavar="command")
 
@@ -379,7 +379,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     server = add(
         "mcp",
-        'run the MCP server (needs pip install "nusadata[mcp]")',
+        'run the MCP server (needs pip install "rb-magpie[mcp]")',
         cmd_mcp,
     )
     server.epilog = (
@@ -402,7 +402,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"error: {exc}", file=sys.stderr)
         return 2
     except BrokenPipeError:
-        # The reader went away (e.g. `nusadata export ... | head`). Point stdout at devnull
+        # The reader went away (e.g. `magpie export ... | head`). Point stdout at devnull
         # so the interpreter's final flush doesn't raise again, and exit quietly.
         with contextlib.suppress(OSError, ValueError):
             devnull = os.open(os.devnull, os.O_WRONLY)

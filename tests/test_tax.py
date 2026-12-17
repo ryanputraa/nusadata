@@ -1,6 +1,6 @@
 import pytest
 
-from nusadata.tax import calculate_ppn, check_npwp, nik_problem
+from rb_magpie.tax import calculate_ppn, check_npwp, nik_problem
 
 
 def test_ppn_on_the_eleven_twelfths_base():

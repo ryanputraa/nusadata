@@ -1,9 +1,9 @@
-"""An MCP server over nusadata's sources and offline helpers.
+"""An MCP server over Magpie's sources and offline helpers.
 
-Install with ``pip install "nusadata[mcp]"`` and start it with ``nusadata mcp`` or
-``nusadata-mcp``. Every tool is read-only. The remote tools reuse the collectors in
-:mod:`nusadata.sources` and fetch through :class:`~nusadata.cache.CachingClient`, so
-robots.txt, per-host spacing and retry rules are the same as for ``nusadata collect``,
+Install with ``pip install "rb-magpie[mcp]"`` and start it with ``magpie mcp`` or
+``magpie-mcp``. Every tool is read-only. The remote tools reuse the collectors in
+:mod:`rb_magpie.sources` and fetch through :class:`~rb_magpie.cache.CachingClient`, so
+robots.txt, per-host spacing and retry rules are the same as for ``magpie collect``,
 and repeated questions are answered from a short-lived cache.
 """
 
@@ -144,14 +144,14 @@ def default_client(user_agent: str = DEFAULT_USER_AGENT) -> CachingClient:
 def configured_portals(
     extra: Sequence[str] = (), env: dict[str, str] | None = None
 ) -> dict[str, str]:
-    """Built-in portals, then ``$NUSADATA_CKAN_PORTALS``, then ``--ckan-portal`` values.
+    """Built-in portals, then ``$MAGPIE_CKAN_PORTALS``, then ``--ckan-portal`` values.
 
     Each extra is ``name=https://host`` (several may be joined with commas). Only these
     portals can be searched: a client cannot point the server at an arbitrary URL.
     """
     env = dict(os.environ) if env is None else env
     portals = dict(PORTALS)
-    portals.update(parse_portals(env.get("NUSADATA_CKAN_PORTALS", "")))
+    portals.update(parse_portals(env.get("MAGPIE_CKAN_PORTALS", "")))
     for spec in extra:
         portals.update(parse_portals(spec))
     return portals
@@ -217,11 +217,11 @@ def build_server(
     clock = now or (lambda: datetime.now(UTC))
     known_portals = dict(PORTALS) if portals is None else dict(portals)
     server = MCPServer(
-        name="nusadata",
+        name="magpie",
         title="Indonesian public data",
         instructions=INSTRUCTIONS,
         version=__version__,
-        website_url="https://github.com/ryanputraa/nusadata",
+        website_url="https://github.com/ryanputraa/rb-magpie",
         log_level=log_level,
     )
 
@@ -428,7 +428,7 @@ def build_server(
     if db is not None:
         db_path = Path(db).expanduser().resolve()
 
-        @server.tool(title="Records collected by nusadata", annotations=READ_ONLY_LOCAL)
+        @server.tool(title="Records collected by Magpie", annotations=READ_ONLY_LOCAL)
         def collected_records(
             source: Annotated[
                 Literal["bmkg-quakes", "bmkg-weather", "ckan"],
@@ -440,13 +440,13 @@ def build_server(
             ] = None,
             limit: Annotated[int, Field(ge=1, le=100, description="Newest N records.")] = 20,
         ) -> StoredRecords:
-            """Records that `nusadata collect` or `nusadata watch` stored in the local
+            """Records that `magpie collect` or `magpie watch` stored in the local
             database, newest first. Useful for history beyond what the live feeds keep."""
             try:
                 with Store(db_path, readonly=True) as store:
                     records = list(store.iter_records(source, since=since, limit=limit))
             except StoreError as exc:
-                raise ToolError(f"{exc}. Run `nusadata collect {source}` first.") from exc
+                raise ToolError(f"{exc}. Run `magpie collect {source}` first.") from exc
             except ValueError as exc:
                 raise ToolError(str(exc)) from exc
             return {"source": source, "count": len(records), "records": records}
@@ -486,15 +486,15 @@ def serve(args: argparse.Namespace) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
-    """``nusadata-mcp``: the same as ``nusadata mcp``."""
+    """``magpie-mcp``: the same as ``magpie mcp``."""
     parser = argparse.ArgumentParser(
-        prog="nusadata-mcp", description="MCP server for Indonesian public data."
+        prog="magpie-mcp", description="MCP server for Indonesian public data."
     )
-    parser.add_argument("--version", action="version", version=f"nusadata-mcp {__version__}")
+    parser.add_argument("--version", action="version", version=f"magpie-mcp {__version__}")
     parser.add_argument(
         "--db",
-        default=os.environ.get("NUSADATA_DB", "nusadata.db"),
-        help="SQLite file the collected_records tool reads (default: $NUSADATA_DB or nusadata.db)",
+        default=os.environ.get("MAGPIE_DB", "magpie.db"),
+        help="SQLite file the collected_records tool reads (default: $MAGPIE_DB or magpie.db)",
     )
     parser.add_argument("-v", "--verbose", action="store_true", help="log HTTP activity")
     add_server_arguments(parser)

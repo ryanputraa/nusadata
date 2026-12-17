@@ -22,7 +22,7 @@ from .robots import RobotsPolicy
 log = logging.getLogger(__name__)
 
 DEFAULT_USER_AGENT = (
-    f"nusadata/{__version__} (+https://github.com/ryanputraa/nusadata; polite open-data collector)"
+    f"magpie/{__version__} (+https://github.com/ryanputraa/rb-magpie; polite open-data collector)"
 )
 RETRY_STATUSES = {408, 429, 500, 502, 503, 504}
 #: How much of an error response body is kept on FetchError (APIs put messages there).

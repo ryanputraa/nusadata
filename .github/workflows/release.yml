@@ -23,7 +23,7 @@ jobs:
       - run: pytest -q
       - name: Check the tag matches the package version
         run: |
-          version="$(python -c 'import nusadata; print(nusadata.__version__)')"
+          version="$(python -c 'import rb_magpie; print(rb_magpie.__version__)')"
           test "${GITHUB_REF_NAME}" = "v${version}" || {
             echo "tag ${GITHUB_REF_NAME} does not match version ${version}"; exit 1; }
       - run: python -m build
@@ -33,5 +33,5 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           gh release create "${GITHUB_REF_NAME}" dist/* \
-            --title "nusadata ${GITHUB_REF_NAME#v}" \
-            --notes "See CHANGELOG.md for what changed. Install with: pip install \"nusadata[mcp] @ https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}/$(cd dist && ls *.whl)\""
+            --title "Magpie ${GITHUB_REF_NAME#v}" \
+            --notes "See CHANGELOG.md for what changed. Install with: pip install \"rb-magpie[mcp] @ https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}/$(cd dist && ls *.whl)\""

@@ -4,9 +4,9 @@ import httpx
 import pytest
 from conftest import load
 
-from nusadata.http import FetchError
-from nusadata.sources import get_source
-from nusadata.sources.bmkg_quakes import (
+from rb_magpie.http import FetchError
+from rb_magpie.sources import get_source
+from rb_magpie.sources.bmkg_quakes import (
     FEEDS,
     feed_items,
     normalize,
@@ -14,8 +14,8 @@ from nusadata.sources.bmkg_quakes import (
     parse_felt,
     parse_tsunami,
 )
-from nusadata.sources.bmkg_weather import parse_forecast, slot_times
-from nusadata.sources.ckan import CkanError, parse_portals
+from rb_magpie.sources.bmkg_weather import parse_forecast, slot_times
+from rb_magpie.sources.ckan import CkanError, parse_portals
 
 
 def serve_bmkg(server):

@@ -1,4 +1,4 @@
-from nusadata.ratelimit import HostRateLimiter
+from rb_magpie.ratelimit import HostRateLimiter
 
 
 class Clock:

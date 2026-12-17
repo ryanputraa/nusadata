@@ -4,8 +4,8 @@ import json
 import pytest
 from conftest import load
 
-from nusadata.cli import build_parser, main, parse_duration
-from nusadata.store import Store
+from rb_magpie.cli import build_parser, main, parse_duration
+from rb_magpie.store import Store
 
 
 def test_parse_duration():
@@ -58,7 +58,7 @@ def test_db_from_environment(tmp_path, monkeypatch, capsys):
     db = tmp_path / "env.db"
     with Store(db) as store:
         store.upsert("ckan", [{"id": "x"}])
-    monkeypatch.setenv("NUSADATA_DB", str(db))
+    monkeypatch.setenv("MAGPIE_DB", str(db))
     assert main(["status"]) == 0
     assert "ckan" in capsys.readouterr().out
 
@@ -137,7 +137,7 @@ def test_export_formats_and_filters(tmp_path, capsys):
 
 def test_export_without_a_database(tmp_path, capsys):
     assert main(["--db", str(tmp_path / "none.db"), "export", "ckan"]) == 1
-    assert "no nusadata database" in capsys.readouterr().err
+    assert "no Magpie database" in capsys.readouterr().err
     assert not (tmp_path / "none.db").exists()
 
 
@@ -168,7 +168,7 @@ def test_broken_pipe_exits_quietly(tmp_path, monkeypatch):
     def broken(*args, **kwargs):
         raise BrokenPipeError
 
-    monkeypatch.setattr("nusadata.cli.WRITERS", {"csv": broken})
+    monkeypatch.setattr("rb_magpie.cli.WRITERS", {"csv": broken})
     monkeypatch.setattr("os.dup2", lambda *a: None)
     assert main(["--db", str(db), "export", "ckan"]) == 141
 
@@ -182,7 +182,7 @@ def _serve(monkeypatch, server):
     """Make the CLI's clients talk to the fake server, with no real sleeping."""
     import httpx
 
-    from nusadata import cli
+    from rb_magpie import cli
 
     original = cli.PoliteClient
 

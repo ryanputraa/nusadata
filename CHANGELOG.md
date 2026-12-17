@@ -4,6 +4,17 @@ All notable changes to this project are written down here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Changed
+
+- Renamed the project from nusadata to Magpie (repository `ryanputraa/rb-magpie`).
+  The distribution is now `rb-magpie` (`pip install "rb-magpie[mcp]"`), the import
+  package `rb_magpie`, the commands `magpie` and `magpie-mcp`, and the environment
+  variables `MAGPIE_DB` and `MAGPIE_CKAN_PORTALS`; the old variables are no longer read.
+  The default database is `magpie.db`, the User-Agent starts with `magpie/` and the MCP
+  server introduces itself to clients as `magpie`.
+
 ## [0.1.0] - 2026-12-16
 
 First public release.
@@ -45,24 +56,24 @@ First public release.
 
 - `sources`, `collect`, `watch`, `export`, `status`, plus the offline helpers
   `terbilang`, `ppn` and `npwp`, and `mcp` to start the MCP server.
-- `--db` and `-v` work before or after the subcommand, and `$NUSADATA_DB` sets the
+- `--db` and `-v` work before or after the subcommand, and `$MAGPIE_DB` sets the
   default database. Bad options fail before any request is made, with exit code 2.
 
 ### Offline helpers
 
-- `nusadata.rupiah`: numbers and rupiah amounts in Indonesian words (terbilang) up to
+- `rb_magpie.rupiah`: numbers and rupiah amounts in Indonesian words (terbilang) up to
   999 triliun, with decimals and sen, and rupiah formatting.
-- `nusadata.tax`: PPN under the rules in force since 1 January 2025 (12%, on a tax base
+- `rb_magpie.tax`: PPN under the rules in force since 1 January 2025 (12%, on a tax base
   of 11/12 of the price for most goods, or on the full price for goods subject to PPnBM),
   forwards or from a tax-inclusive price; NPWP, NIK-as-NPWP and NITKU format checks.
 
 ### MCP server
 
-- An optional MCP server (`pip install "nusadata[mcp]"`, then `nusadata mcp` or
-  `nusadata-mcp`) with read-only tools for earthquakes, forecasts, CKAN dataset search,
+- An optional MCP server (`pip install "rb-magpie[mcp]"`, then `magpie mcp` or
+  `magpie-mcp`) with read-only tools for earthquakes, forecasts, CKAN dataset search,
   terbilang, PPN and NPWP checks, and the records collected into the local database.
 - It started as an earlier, separate prototype. For this release it was ported into
-  nusadata and rebuilt on nusadata's own collectors and HTTP client, behind a short-lived
+  Magpie and rebuilt on Magpie's own collectors and HTTP client, behind a short-lived
   in-memory cache (`CachingClient`) that revalidates with ETags.
 
 ### Project
@@ -72,4 +83,4 @@ First public release.
   coverage, a core-only install without the MCP extra, and a wheel build. Tagging `v*`
   builds the sdist and wheel and attaches them to a GitHub release.
 
-[0.1.0]: https://github.com/ryanputraa/nusadata/releases/tag/v0.1.0
+[0.1.0]: https://github.com/ryanputraa/rb-magpie/releases/tag/v0.1.0

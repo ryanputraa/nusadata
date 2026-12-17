@@ -2,7 +2,7 @@ from decimal import Decimal
 
 import pytest
 
-from nusadata.rupiah import (
+from rb_magpie.rupiah import (
     MAX_AMOUNT,
     format_rupiah,
     terbilang,
@@ -123,6 +123,6 @@ def test_format_rupiah():
 def test_module_examples():
     import doctest
 
-    import nusadata.rupiah
+    import rb_magpie.rupiah
 
-    assert doctest.testmod(nusadata.rupiah).failed == 0
+    assert doctest.testmod(rb_magpie.rupiah).failed == 0

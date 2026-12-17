@@ -2,8 +2,8 @@
 
     python examples/offline_demo.py                 # temporary database, thrown away
     python examples/offline_demo.py --db demo.db    # keep it, then try:
-    nusadata --db demo.db status
-    nusadata --db demo.db export bmkg-quakes --format geojson
+    magpie --db demo.db status
+    magpie --db demo.db export bmkg-quakes --format geojson
 
 Every request goes to an in-process fake server that answers with the files in
 ``tests/fixtures``. Those are synthetic samples in the shape of the real APIs, so the
@@ -19,12 +19,12 @@ from pathlib import Path
 
 import httpx
 
-from nusadata.export import to_csv_string
-from nusadata.http import PoliteClient
-from nusadata.pipeline import run_source
-from nusadata.ratelimit import HostRateLimiter
-from nusadata.sources import get_source
-from nusadata.store import Store
+from rb_magpie.export import to_csv_string
+from rb_magpie.http import PoliteClient
+from rb_magpie.pipeline import run_source
+from rb_magpie.ratelimit import HostRateLimiter
+from rb_magpie.sources import get_source
+from rb_magpie.store import Store
 
 FIXTURES = Path(__file__).resolve().parent.parent / "tests" / "fixtures"
 ROUTES = {
@@ -71,7 +71,7 @@ def run(db: Path) -> None:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Run nusadata against bundled synthetic fixtures.")
+    parser = argparse.ArgumentParser(description="Run Magpie against bundled synthetic fixtures.")
     parser.add_argument("--db", type=Path, help="keep the database at this path")
     args = parser.parse_args(argv)
     if args.db:

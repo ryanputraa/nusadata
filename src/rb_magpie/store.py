@@ -1,7 +1,7 @@
 """SQLite storage: normalized records, run history, crawl state and HTTP validators.
 
 The schema version lives in ``PRAGMA user_version``. Opening a database applies any
-missing migrations in order; a database written by a newer nusadata is refused rather
+missing migrations in order; a database written by a newer Magpie is refused rather
 than read with assumptions that may no longer hold.
 """
 
@@ -69,7 +69,7 @@ SCHEMA_VERSION = max(MIGRATIONS)
 
 
 class StoreError(RuntimeError):
-    """The database can't be used: not SQLite, missing, or from a newer nusadata."""
+    """The database can't be used: not SQLite, missing, or from a newer Magpie."""
 
 
 def time_bound(value: str) -> str:
@@ -126,19 +126,19 @@ class UpsertResult:
 
 
 class Store:
-    """A nusadata SQLite database.
+    """A Magpie SQLite database.
 
     ``readonly=True`` opens an existing file without creating, migrating or writing to it
-    (the MCP server uses this to read what ``nusadata collect`` gathered).
+    (the MCP server uses this to read what ``magpie collect`` gathered).
     """
 
-    def __init__(self, path: str | Path = "nusadata.db", readonly: bool = False) -> None:
+    def __init__(self, path: str | Path = "magpie.db", readonly: bool = False) -> None:
         self.path = str(path)
         self.readonly = readonly
         try:
             if readonly:
                 if self.path == ":memory:" or not Path(self.path).is_file():
-                    raise StoreError(f"no nusadata database at {self.path}")
+                    raise StoreError(f"no Magpie database at {self.path}")
                 uri = Path(self.path).resolve().as_uri() + "?mode=ro"
                 self.conn = sqlite3.connect(uri, uri=True)
             else:
@@ -162,8 +162,8 @@ class Store:
         if version > SCHEMA_VERSION:
             self.conn.close()
             raise StoreError(
-                f"{self.path} uses schema version {version}, newer than this nusadata "
-                f"understands ({SCHEMA_VERSION}); upgrade nusadata"
+                f"{self.path} uses schema version {version}, newer than this Magpie "
+                f"understands ({SCHEMA_VERSION}); upgrade Magpie"
             )
         if self.readonly:
             has_records = self.conn.execute(
@@ -171,7 +171,7 @@ class Store:
             ).fetchone()
             if not has_records:
                 self.conn.close()
-                raise StoreError(f"{self.path} is not a nusadata database")
+                raise StoreError(f"{self.path} is not a Magpie database")
             return
         self.conn.execute("PRAGMA journal_mode=WAL")
         for target in range(version + 1, SCHEMA_VERSION + 1):

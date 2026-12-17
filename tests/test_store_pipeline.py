@@ -6,11 +6,11 @@ import json
 import httpx
 from conftest import load
 
-from nusadata.export import to_csv_string, to_geojson, write_geojson, write_jsonl
-from nusadata.http import PoliteClient
-from nusadata.pipeline import run_source
-from nusadata.ratelimit import HostRateLimiter
-from nusadata.sources import get_source
+from rb_magpie.export import to_csv_string, to_geojson, write_geojson, write_jsonl
+from rb_magpie.http import PoliteClient
+from rb_magpie.pipeline import run_source
+from rb_magpie.ratelimit import HostRateLimiter
+from rb_magpie.sources import get_source
 
 
 def test_upsert_counts(store):

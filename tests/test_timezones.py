@@ -2,7 +2,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from nusadata.timezones import parse_local, to_utc_iso, zone_for_offset
+from rb_magpie.timezones import parse_local, to_utc_iso, zone_for_offset
 
 
 @pytest.mark.parametrize(

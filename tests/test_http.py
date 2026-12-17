@@ -6,8 +6,8 @@ from datetime import UTC, datetime, timedelta
 import httpx
 import pytest
 
-from nusadata.http import DisallowedByRobots, FetchError, PoliteClient, _retry_after_seconds
-from nusadata.ratelimit import HostRateLimiter
+from rb_magpie.http import DisallowedByRobots, FetchError, PoliteClient, _retry_after_seconds
+from rb_magpie.ratelimit import HostRateLimiter
 
 
 def test_blocks_disallowed_paths(server, client):
@@ -178,7 +178,7 @@ def test_conditional_get_uses_stored_etag(server, store):
 def test_user_agent_identifies_the_tool(server, client):
     server.json("/a.json", {})
     client.get("https://example.go.id/a.json")
-    assert server.requests[-1].headers["User-Agent"].startswith("nusadata/")
+    assert server.requests[-1].headers["User-Agent"].startswith("magpie/")
 
 
 def test_disallowed_message_explains_reason(server, client):
